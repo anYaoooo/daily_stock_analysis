@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 
 _SUPPORTED_CRYPTO_CODES = {"BTC", "BTCUSDT", "BTC-USD", "BTC/USD", "BTCUSD"}
+BTC_HOURLY_LOOKBACK_BARS = 72
 _BAR_DURATION_BY_PERIOD = {
     "hourly": timedelta(hours=1),
     "four_hour": timedelta(hours=4),
@@ -806,7 +807,7 @@ def build_crypto_multi_timeframe_context(
     if not daily_context:
         return None
 
-    hourly_context = build_crypto_technical_context(hourly_df, code, lookback=72) if hourly_df is not None else None
+    hourly_context = build_crypto_technical_context(hourly_df, code, lookback=BTC_HOURLY_LOOKBACK_BARS) if hourly_df is not None else None
     result = dict(daily_context)
     result["timeframes"] = {"daily": daily_context}
 

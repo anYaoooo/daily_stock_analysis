@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 > For user-friendly release highlights, see the [GitHub Releases](https://github.com/ZhuLinsen/daily_stock_analysis/releases) page.
 
 ## [Unreleased]
+- [修复] BTC 急跌反弹护栏不再覆盖下跌延续空单或无关等待计划，小时线报告主趋势与小时线技术上下文使用一致的闭合 K 线窗口。
+- [改进] BTC 波动监控通过有界最新事件队列交给独立分析任务，生成报告不再阻塞采样；发布前复核新鲜行情、小时线时效、事件有效期及失效/禁止追价边界，失败时暂停日内计划并关闭旧的可执行信号。
+- [测试] BTC 方向评估新增同决策时点、非重叠窗口的规则/线性或 LightGBM/朴素基线对照，开发折排除独立末段 holdout 及 purge，输出分方向、分状态及成本后结果。
 - [改进] BTC 离线训练基线新增固定末段 holdout、holdout 前 horizon purge 和 14/30/50 bps 成本敏感性评估；最新 forecast 不使用 holdout 标签，结果继续保持 research-only。
 - [改进] BTC 离线多任务基线新增 LightGBM 显式模型选项、下一根开盘执行收益标签及按 horizon 去重的手续费/滑点后交易评估，仍保持 research-only 不参与交易决策。
 - [新功能] 增加独立 TimesFM 2.5 BTC 微调训练器，默认冻结预训练主干并使用严格时间切分、purge、验证指标和 checkpoint，保持观察模式且不参与交易决策。

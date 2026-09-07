@@ -39,6 +39,7 @@ _INTRADAY_MARKET_PHASES = {
     "closing_auction",
 }
 _CRYPTO_TERMINAL_PLAN_STATES = frozenset({
+    "publication_blocked",
     "selloff_rebound_missed",
     "right_side_missed",
     "late_extension",
@@ -773,6 +774,7 @@ def _strategy_plan_metadata(plan_key: Any, plan: Mapping[str, Any]) -> Dict[str,
         "timeframe": plan.get("timeframe"),
         "analysis_timeframe": plan.get("analysis_timeframe"),
         "trigger_execution_state": plan.get("trigger_execution_state"),
+        "publication_check": plan.get("publication_check"),
         "selloff_rebound_control": plan.get("selloff_rebound_control"),
         "trigger_condition": plan.get("trigger_condition"),
         "invalidation": _strategy_invalidation(plan),

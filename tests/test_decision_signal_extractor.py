@@ -487,7 +487,8 @@ def test_wait_plan_does_not_publish_fake_entry_range() -> None:
     assert "entry_high" not in payload
 
 
-def test_terminal_crypto_observation_invalidates_stale_actionable_plan(isolated_db) -> None:
+@pytest.mark.parametrize("terminal_state", ["selloff_rebound_missed", "publication_blocked"])
+def test_terminal_crypto_observation_invalidates_stale_actionable_plan(isolated_db, terminal_state) -> None:
     service = DecisionSignalService(db_manager=isolated_db)
     ready = _result()
     ready.dashboard["battle_plan"]["intraday_plan"] = {
@@ -517,7 +518,8 @@ def test_terminal_crypto_observation_invalidates_stale_actionable_plan(isolated_
         "direction": "wait",
         "entry_zone": "1710-1720",
         "no_trade_reason": "本轮反弹已错过",
-        "trigger_execution_state": "selloff_rebound_missed",
+        "trigger_execution_state": terminal_state,
+        "publication_check": {"status": "blocked", "reason": "event_expired"},
     }
     second = extract_and_persist_from_analysis_result(
         missed,
@@ -531,6 +533,7 @@ def test_terminal_crypto_observation_invalidates_stale_actionable_plan(isolated_
 
     assert second is not None
     assert second["item"]["action"] == "watch"
+    assert second["item"]["metadata"]["strategy_plan"]["publication_check"]["status"] == "blocked"
     assert service.get_signal(stale_id)["status"] == "invalidated"
 
 

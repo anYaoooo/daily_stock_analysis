@@ -424,7 +424,7 @@ class MainScheduleModeTestCase(unittest.TestCase):
             self.assertTrue(callable(monitor_kwargs["trial_plan_provider"]))
             self.assertTrue(callable(monitor_kwargs["trial_state_updater"]))
             run_full_analysis.assert_not_called()
-            self.assertEqual(len(scheduled_call["background_tasks"]), 2)
+            self.assertEqual(len(scheduled_call["background_tasks"]), 3)
             self._assert_btc_hourly_background_task(scheduled_call["background_tasks"][0])
             background_task = scheduled_call["background_tasks"][1]
             self.assertEqual(background_task["name"], "btc_volatility_monitor")
@@ -434,6 +434,10 @@ class MainScheduleModeTestCase(unittest.TestCase):
             background_task["task"]()
 
             monitor.run_once.assert_called_once_with(runtime_config)
+            run_full_analysis.assert_not_called()
+            analysis_task = scheduled_call["background_tasks"][2]
+            self.assertEqual(analysis_task["name"], "btc_event_analysis")
+            analysis_task["task"]()
             run_full_analysis.assert_called_once()
             call_args = run_full_analysis.call_args
             self.assertEqual(call_args.args, (runtime_config, args, None))
@@ -562,6 +566,8 @@ class MainScheduleModeTestCase(unittest.TestCase):
              patch("src.scheduler.run_with_schedule", side_effect=fake_run_with_schedule):
             self.assertEqual(main.main(), 0)
             scheduled_call["background_tasks"][1]["task"]()
+            run_full_analysis.assert_not_called()
+            scheduled_call["background_tasks"][2]["task"]()
 
         send_alert.assert_called_once_with(args, monitor.run_once.return_value)
         run_full_analysis.assert_called_once()

@@ -129,3 +129,48 @@ def test_primary_horizon_is_kept_when_multiple_horizons_omit_it() -> None:
 
     assert set(result["horizon_evaluations"]) == {"1", "4", "24"}
     assert result["horizon_bars"] == 24
+
+
+def _comparison_bars():
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    prices = 100 * np.exp(np.cumsum(rng.normal(0, 0.004, 360)))
+    return pd.DataFrame({
+        "date": pd.date_range("2025-01-01", periods=360, freq="h", tz="UTC"),
+        "open": prices, "high": prices * 1.002, "low": prices * 0.998,
+        "close": prices * 1.0001, "volume": rng.uniform(500, 1500, 360),
+    })
+
+
+def test_comparison_excludes_holdout_and_uses_same_nonoverlapping_times():
+    from scripts.evaluate_btc_direction_history import evaluate_walk_forward
+
+    bars = _comparison_bars()
+    result = evaluate_walk_forward(bars, horizons=(4,), lookback=24, min_train=72,
+                                   validation=48, folds=2, holdout=48)
+    horizon = result["horizons"]["4"]
+    held = horizon["holdout"]
+    assert set(held) == {"rule", "linear", "always_long", "previous_bar"}
+    assert len({value["candidate_count"] for value in held.values()}) == 1
+    assert held["always_long"]["samples"] == 12
+    assert "mfe_mae_accuracy" not in held["rule"]
+    holdout_start = pd.Timestamp(horizon["folds"][-1]["validation_start"])
+    for fold in horizon["folds"]:
+        assert pd.Timestamp(fold["train_end"]) + pd.Timedelta(hours=4) < pd.Timestamp(fold["validation_start"])
+        if fold["scope"] == "development":
+            assert pd.Timestamp(fold["validation_start"]) < holdout_start
+
+    changed = bars.copy()
+    changed.loc[changed.index[-30:], ["open", "high", "low", "close"]] *= 1.5
+    second = evaluate_walk_forward(changed, horizons=(4,), lookback=24, min_train=72,
+                                   validation=48, folds=2, holdout=48)
+    assert result["horizons"]["4"]["development"] == second["horizons"]["4"]["development"]
+
+
+def test_comparison_rejects_gaps_instead_of_changing_horizon_duration():
+    import pytest
+    from scripts.evaluate_btc_direction_history import evaluate_walk_forward
+
+    with pytest.raises(ValueError, match="contiguous"):
+        evaluate_walk_forward(_comparison_bars().drop(index=200), horizons=(4,))

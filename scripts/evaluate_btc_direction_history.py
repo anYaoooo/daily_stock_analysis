@@ -355,7 +355,137 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fee-bps", type=float, default=5.0, help="每边手续费（bps），默认 5。")
     parser.add_argument("--slippage-bps", type=float, default=2.0, help="每边滑点（bps），默认 2。")
     parser.add_argument("--direction-threshold", type=float, default=0.45, help="对称方向分数触发多空的绝对阈值，默认 0.45。")
+    parser.add_argument("--walk-forward", action="store_true", help="在相同决策时点比较规则、训练基线和朴素基线。")
+    parser.add_argument("--tail-days", type=int, default=None, help="仅评估 CSV 末尾指定天数。")
+    parser.add_argument("--min-train-bars", type=int, default=336)
+    parser.add_argument("--validation-bars", type=int, default=168)
+    parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument("--holdout-bars", type=int, default=720)
+    parser.add_argument("--model", choices=("linear", "lightgbm"), default="linear")
+    parser.add_argument("--output", type=Path, default=None)
     return parser
+
+
+def evaluate_walk_forward(bars: pd.DataFrame, *, horizons=(1, 4, 12, 24), lookback=72,
+                          min_train=336, validation=168, folds=5, holdout=720,
+                          fee_bps=5.0, slippage_bps=2.0, threshold=0.45, model="linear"):
+    """Compare causal models on identical non-overlapping execution windows.
+
+    Reuse the training service's features, train-only scaling and model fitting.
+    The fixed tail is excluded from development folds, including its purge.
+    """
+    import numpy as np
+    import hashlib
+    from src.services.btc_training import (
+        BtcTrainingConfig, build_feature_frame, fixed_holdout_split,
+        walk_forward_splits, _fit_models, _predict,
+    )
+
+    if any(value <= 0 for value in (*horizons, min_train, validation, folds, holdout)):
+        raise ValueError("horizons and split sizes must be positive")
+    if fee_bps < 0 or slippage_bps < 0 or not 0 < threshold <= 1:
+        raise ValueError("costs must be nonnegative and threshold must be in (0, 1]")
+    frame = bars.copy()
+    frame["date"] = pd.to_datetime(frame["date"], utc=True)
+    frame = frame.sort_values("date").drop_duplicates("date").reset_index(drop=True)
+    if not frame["date"].diff().dropna().eq(pd.Timedelta(hours=1)).all():
+        raise ValueError("walk-forward requires contiguous hourly bars")
+    output = {"mode": "offline_research", "participates_in_decision": False,
+              "source_start": str(frame.date.min()), "source_end": str(frame.date.max()),
+              "model": model, "horizons": {}, "execution": "next_open_to_horizon_close",
+              "selection": "fixed thresholds; holdout excluded from development folds"}
+    output["input_fingerprint"] = hashlib.sha256(pd.util.hash_pandas_object(frame, index=False).values.tobytes()).hexdigest()
+    output["config"] = {"lookback": lookback, "min_train": min_train, "validation": validation,
+                        "folds": folds, "holdout": holdout, "direction_threshold": threshold,
+                        "fee_bps_per_side": fee_bps, "slippage_bps_per_side": slippage_bps}
+    cost_pct = 2 * (fee_bps + slippage_bps) / 100
+    for horizon in horizons:
+        cfg = BtcTrainingConfig(horizons={"h": horizon}, lookback_bars=lookback,
+                                min_train_bars=min_train, model=model,
+                                fee_bps_per_side=fee_bps, slippage_bps_per_side=slippage_bps)
+        features = build_feature_frame(frame, config=cfg)
+        columns = [column for column in features if column.startswith("feature_")]
+        labeled = features.dropna().copy()
+        tail = fixed_holdout_split(len(labeled), min_train_bars=min_train,
+                                   holdout_bars=holdout, purge_bars=horizon)
+        if tail is None:
+            raise ValueError("not enough labeled bars for the requested fixed holdout")
+        splits = walk_forward_splits(tail["train_end"], min_train_bars=min_train,
+                                     validation_bars=validation, folds=folds, purge_bars=horizon)
+        splits.append({"train_end": tail["train_end"], "validation_start": tail["holdout_start"],
+                       "validation_end": tail["holdout_end"], "evaluation": "holdout"})
+        records = {"development": [], "holdout": []}
+        fold_results = []
+        last_exit = {"development": -1, "holdout": -1}
+        for fold_no, split in enumerate(splits):
+            scope = split.get("evaluation", "development")
+            train = labeled.iloc[:split["train_end"]]
+            test = labeled.iloc[split["validation_start"]:split["validation_end"]]
+            candidates = []
+            for idx in test.index:
+                if idx >= last_exit[scope]:
+                    candidates.append(idx)
+                    last_exit[scope] = idx + horizon
+            test = test.loc[candidates]
+            if test.empty:
+                continue
+            predicted = _predict(_fit_models(train, columns, "h", cfg), test, columns, cfg)
+            decisions = np.array([-1, 0, 1])[predicted["direction_probabilities"].argmax(axis=1)]
+            rows = []
+            for offset, idx in enumerate(test.index):
+                window = frame.iloc[max(0, idx - lookback + 1):idx + 1].copy()
+                window.attrs.update(period="hourly", fetched_at=frame.loc[idx, "date"] + pd.Timedelta(hours=1))
+                technical = build_crypto_technical_context(window, "BTC", lookback=lookback)
+                score = technical["direction"]["score"]
+                rule = 1 if score >= threshold else -1 if score <= -threshold else 0
+                gross = (frame.loc[idx + horizon, "close"] / frame.loc[idx + 1, "open"] - 1) * 100
+                signals = {"rule": rule, model: int(decisions[offset]), "always_long": 1,
+                           "previous_bar": 1 if frame.loc[idx, "close"] >= frame.loc[idx - 1, "close"] else -1}
+                for name, direction in signals.items():
+                    rows.append({"model": name, "direction": direction, "decision_at": str(frame.loc[idx, "date"]),
+                                 "regime": "trend" if abs(score) >= threshold else "range",
+                                 "rule_active": rule != 0, "gross_return_pct": direction * gross,
+                                 "net_return_pct": direction * gross - cost_pct if direction else 0,
+                                 "close_correct": bool(direction * gross > 0), "correct": bool(direction * gross > 0)})
+            records[scope].extend(rows)
+            fold_results.append({"scope": scope, "fold": fold_no, "train_end": str(train.date.iloc[-1]),
+                                 "validation_start": str(test.date.iloc[0]), "purge_bars": horizon,
+                                 "models": _comparison_metrics(rows, fee_bps, slippage_bps)})
+        output["horizons"][str(horizon)] = {
+            "folds": fold_results,
+            **{scope: _comparison_metrics(rows, fee_bps, slippage_bps) for scope, rows in records.items()},
+            "holdout_split": tail,
+        }
+    return output
+
+
+def _comparison_metrics(rows, fee_bps, slippage_bps):
+    output = {}
+    for model in dict.fromkeys(row["model"] for row in rows):
+        candidates = [row for row in rows if row["model"] == model]
+        active = [row for row in candidates if row["direction"]]
+        metrics = _trade_metrics(active, fee_bps=fee_bps, slippage_bps=slippage_bps)
+        # These experiments measure window-end returns, not MFE/MAE.
+        metrics.pop("mfe_mae_accuracy", None)
+        metrics.pop("directional_accuracy", None)
+        metrics.update(candidate_count=len(candidates), coverage=len(active) / len(candidates))
+        metrics["by_direction"] = {
+            label: _trade_metrics([row for row in active if row["direction"] == sign],
+                                  fee_bps=fee_bps, slippage_bps=slippage_bps)
+            for label, sign in (("long", 1), ("short", -1))
+        }
+        metrics["by_regime"] = {
+            regime: _trade_metrics([row for row in active if row["regime"] == regime],
+                                   fee_bps=fee_bps, slippage_bps=slippage_bps)
+            for regime in ("trend", "range")
+        }
+        metrics["on_rule_signal_times"] = _trade_metrics(
+            [row for row in active if row["rule_active"]], fee_bps=fee_bps, slippage_bps=slippage_bps)
+        for item in [*metrics["by_direction"].values(), *metrics["by_regime"].values(), metrics["on_rule_signal_times"]]:
+            item.pop("mfe_mae_accuracy", None)
+            item.pop("directional_accuracy", None)
+        output[model] = metrics
+    return output
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -364,21 +494,38 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         horizons = None
         if args.horizons:
             horizons = [int(item.strip()) for item in args.horizons.split(",") if item.strip()]
-        result = evaluate_history(
-            pd.read_csv(args.input),
-            horizon_bars=args.horizon_bars,
-            lookback_bars=args.lookback_bars,
-            step=args.step,
-            random_seed=args.seed,
-            horizons=horizons,
-            fee_bps=args.fee_bps,
-            slippage_bps=args.slippage_bps,
-            direction_threshold=args.direction_threshold,
-        )
+        bars = pd.read_csv(args.input)
+        if args.tail_days is not None:
+            dates = pd.to_datetime(bars["date"], utc=True)
+            bars = bars.loc[dates > dates.max() - pd.Timedelta(days=args.tail_days)]
+        if args.walk_forward:
+            result = evaluate_walk_forward(
+                bars, horizons=horizons or [args.horizon_bars], lookback=args.lookback_bars,
+                min_train=args.min_train_bars, validation=args.validation_bars, folds=args.folds,
+                holdout=args.holdout_bars, fee_bps=args.fee_bps, slippage_bps=args.slippage_bps,
+                threshold=args.direction_threshold, model=args.model,
+            )
+        else:
+            result = evaluate_history(
+                bars,
+                horizon_bars=args.horizon_bars,
+                lookback_bars=args.lookback_bars,
+                step=args.step,
+                random_seed=args.seed,
+                horizons=horizons,
+                fee_bps=args.fee_bps,
+                slippage_bps=args.slippage_bps,
+                direction_threshold=args.direction_threshold,
+            )
     except (OSError, ValueError, pd.errors.ParserError) as exc:
         print(f"评估失败: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    payload = json.dumps(result, ensure_ascii=False, indent=2)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(payload + "\n", encoding="utf-8")
+    else:
+        print(payload)
     return 0
 
 

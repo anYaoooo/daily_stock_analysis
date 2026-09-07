@@ -2551,6 +2551,15 @@ def _apply_btc_selloff_rebound_guard(
         str(trigger.get("trigger_reason") or "").strip().lower() == "entry_signal"
         and monitor_direction == "long"
     )
+    plan_direction = str(intraday_plan.get("direction") or "").strip().lower()
+    # A rebound event describes a long setup, not ownership of every plan
+    # generated during a selloff. Never reinterpret a continuation short.
+    if plan_direction == "short" or monitor_direction == "short":
+        return
+    if plan_direction != "long" and not (
+        monitor_candidate or intraday_plan.get("strategy_class") == "selloff_rebound_trial"
+    ):
+        return
     monitor_confirmation = numeric(trigger.get("entry_price")) if monitor_candidate else None
     event_confirmation = numeric(
         right_side.get("confirmation_price"),
@@ -4764,11 +4773,12 @@ class GeminiAnalyzer:
                 volume_change_ratio=context.get('volume_change_ratio'),
             )
             consistency_notes = trend.get('prompt_consistency_notes', [])
+            structure_window = "20根小时线" if is_crypto_context and context.get('analysis_mode') == 'hourly' else "20日"
             price_structure_section = f"""
-| 价格结构趋势 | {trend.get('price_trend', unknown_text)} | 20日价格方向基线 |
-| 20日拟合斜率 | {_format_trend_metric(trend.get('price_slope_pct', 0), '+.2f')}% | 正值偏上涨，负值偏下跌 |
-| 20日首尾涨跌幅 | {_format_trend_metric(trend.get('price_return_pct', 0), '+.2f')}% | |
-| 20日区间振幅 | {_format_trend_metric(trend.get('price_range_pct', 0), '.2f')}% | |
+| 价格结构趋势 | {trend.get('price_trend', unknown_text)} | {structure_window}价格方向基线 |
+| {structure_window}拟合斜率 | {_format_trend_metric(trend.get('price_slope_pct', 0), '+.2f')}% | 正值偏上涨，负值偏下跌 |
+| {structure_window}首尾涨跌幅 | {_format_trend_metric(trend.get('price_return_pct', 0), '+.2f')}% | |
+| {structure_window}区间振幅 | {_format_trend_metric(trend.get('price_range_pct', 0), '.2f')}% | |
 | 方向效率 | {_format_trend_metric(trend.get('directional_efficiency', 0), '.2f')} | 越接近1越单边，接近0越震荡 |
 """
             if is_crypto_context:

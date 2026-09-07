@@ -1931,6 +1931,7 @@ class NotificationService(
                 validation_note = cls._clean_btc_plan_text(plan.get("validation_note"))
                 if validation_note:
                     lines.append(f"- 校验说明：{validation_note}")
+            lines.append("")
         lines.append("**核心点位**")
         lines.append(f"- 方向：**{direction}**")
         for label, key in (("入场", "entry_price"), ("止损", "stop_loss"), ("止盈", "take_profit")):

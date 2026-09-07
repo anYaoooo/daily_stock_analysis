@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from src.analyzer import AnalysisResult, GeminiAnalyzer, align_btc_execution_plans
 from src.services.crypto_backtest_service import build_btc_mfe_calibration
 
@@ -453,6 +455,47 @@ def test_selloff_rebound_trial_removes_volume_gate_and_uses_one_close() -> None:
     assert entry["max_wait_bars"] == 4
     assert plan["validation_status"] == "passed"
     assert "量比只影响仓位" in plan["trigger_condition"]
+
+
+@pytest.mark.parametrize("live_price", [93.0, 100.4, 101.2])
+@pytest.mark.parametrize("monitor_direction", [None, "short", "long"])
+def test_rebound_guard_never_reinterprets_short_plan(live_price, monitor_direction) -> None:
+    result = AnalysisResult(
+        code="BTC", name="Bitcoin", sentiment_score=40,
+        trend_prediction="看空", operation_advice="卖出",
+        dashboard={"battle_plan": {"intraday_plan": {
+            "direction": "short", "enabled": True,
+            "entry_price": 100.0, "stop_loss": 103.0, "take_profit": 90.0,
+            "execution_contract": _contract(),
+        }}},
+    )
+    align_btc_execution_plans(
+        result, runtime_config=_runtime_config(),
+        technical_context=_selloff_technical_context(live_price=live_price),
+        trigger_context={"trigger_reason": "entry_signal", "trade_direction": monitor_direction},
+    )
+    plan = result.dashboard["battle_plan"]["intraday_plan"]
+    assert plan["direction"] == "short"
+    assert plan["enabled"] is True
+    assert plan["entry_price"] == 100.0
+    assert plan["stop_loss"] == 103.0
+    assert "selloff_rebound_control" not in plan
+
+
+def test_rebound_event_does_not_activate_unrelated_wait_plan() -> None:
+    result = AnalysisResult(
+        code="BTC", name="Bitcoin", sentiment_score=50,
+        trend_prediction="震荡", operation_advice="观望",
+        dashboard={"battle_plan": {"intraday_plan": {"direction": "wait", "enabled": False}}},
+    )
+    align_btc_execution_plans(
+        result, runtime_config=_runtime_config(),
+        technical_context=_selloff_technical_context(live_price=100.4),
+    )
+    plan = result.dashboard["battle_plan"]["intraday_plan"]
+    assert plan["direction"] == "wait"
+    assert plan["enabled"] is False
+    assert "selloff_rebound_control" not in plan
 
 
 def test_monitor_confirmed_selloff_rebound_allows_immediate_capped_trial() -> None:

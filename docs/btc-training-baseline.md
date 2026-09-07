@@ -51,3 +51,21 @@ python scripts/train_btc_baseline.py --holdout-bars 168 --cost-sensitivity-bps 1
 数据不足以同时满足最小训练窗口、purge 和固定 holdout 长度时，holdout 会明确标记为 `insufficient`，不会静默缩短 holdout。`--holdout-bars 0` 可关闭固定 holdout，但此时结果不具备独立末段样本外证据。
 
 该基线不保存模型文件，也不自动选择交易策略。执行评估只是一份 research 诊断，不是成交撮合器：没有盘口、部分成交、资金费率或强平模拟，也不会改变报告方向、仓位、回测成交或真实交易开关。只有在样本量、成本后表现、稳定性和风险约束都经过独立验证后，才应考虑把研究结果接入影子预测或策略层。
+
+## 同时点方向对照
+
+使用既有方向评估脚本的 `--walk-forward` 模式，在相同数据、决策时点和交易成本下比较确定性方向规则、训练模块的方向分类器、始终做多及上一根方向基线：
+
+```powershell
+python scripts/evaluate_btc_direction_history.py --walk-forward --tail-days 180 --horizons 1,4,12,24 --lookback-bars 72 --min-train-bars 720 --validation-bars 168 --folds 5 --holdout-bars 720 --output .claude/reviews/btc-direction-comparison.json
+```
+
+- 输入必须是连续 1h K 线；缺口直接报错，避免将 4 根误当成 4 小时。`--tail-days` 按时间筛选，不按行数猜测天数。
+- `--model linear` 默认复用现有训练模块的 Logistic 方向分类器，可显式改为 `lightgbm`；不是价格回归预测直接决定涨跌。分类使用现有 0.2% 中性带，未达到方向类别时不交易。
+- 每个 horizon 的末尾 720 根有效标签作为固定 holdout；所有开发折都在该 holdout 前的 purge 之前构造。特征缩放和拟合仅使用当折训练区间，末段测试结果不得反过来调参。
+- 每组模型共享候选决策时点，跨折按 horizon 去重，按下一根开盘至窗口末收盘计算简单收益。默认双边成本为 14bps，不含资金费、盘口撮合或强平。
+- 各模型可选择不出手，故有效信号数可以不同；同时披露 `candidate_count`、`coverage`、`on_rule_signal_times`（规则出手时点上的表现）。不要比较不同分母的命中率后声称显著优胜。
+- `by_direction` 区分多空；`by_regime` 使用决策时已知规则分数划分趋势/区间，不使用未来标签划分行情。`close_directional_accuracy` 只表示窗口末收益方向，不再混用 MFE/MAE。
+- CLI 原有抽样模式保持兼容；`--step`、`--seed` 用于原抽样模式，walk-forward 模式使用按 horizon 的非重叠时点，不使用随机基线。
+
+实验 JSON 默认只写入显式指定的输出文件，不修改业务数据库或线上模型。复盘时同时保留命令、输入文件版本和时间范围；单次末段收益为正也不等于通过上线验证。

@@ -35,6 +35,7 @@ STRATEGY_PLAN_KEYS = (
     "validation_note",
     "trigger_execution_state",
     "selloff_rebound_control",
+    "publication_check",
 )
 INTRADAY_PLAN_KEYS = (
     "timeframe",
@@ -62,6 +63,7 @@ INTRADAY_PLAN_KEYS = (
     "validation_note",
     "trigger_execution_state",
     "selloff_rebound_control",
+    "publication_check",
 )
 
 
@@ -209,6 +211,7 @@ def _normalize_strategy_plan(value: Any) -> Optional[Dict[str, Any]]:
             "execution_contract",
             "execution_ladder",
             "selloff_rebound_control",
+            "publication_check",
         } and isinstance(raw_value, Mapping):
             normalized[key] = dict(raw_value)
             continue
@@ -242,6 +245,7 @@ def _normalize_intraday_plan(value: Any) -> Optional[Dict[str, Any]]:
             "execution_contract",
             "execution_ladder",
             "selloff_rebound_control",
+            "publication_check",
         } and isinstance(raw_value, Mapping):
             normalized[key] = dict(raw_value)
             continue

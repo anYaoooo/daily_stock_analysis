@@ -555,8 +555,11 @@ class StockAnalysisPipeline:
                         try:
                             hourly_df, shadow_hourly_df = self._load_btc_hourly_frames(code)
                         except Exception as exc:
-                            logger.warning("%s(%s) BTC 小时线数据获取失败，仅使用日线分析: %s", stock_name, code, exc)
+                            logger.warning("%s(%s) BTC 小时线数据获取失败，日线仅作背景，日内计划需重新评估: %s", stock_name, code, exc)
                     crypto_technical_context = build_crypto_multi_timeframe_context(df, hourly_df, code)
+                    if is_crypto_code(code) and getattr(self, "analysis_mode", "daily") == "hourly":
+                        trend_result = None
+                        trend_result = self._btc_hourly_trend(hourly_df, code, market_phase_context_dict)
                     if crypto_technical_context and is_crypto_code(code):
                         if bool(getattr(self.config, "btc_shadow_forecast_enabled", True)):
                             try:
@@ -903,6 +906,7 @@ class StockAnalysisPipeline:
                         trigger_context=enhanced_context.get("trigger_context"),
                         technical_context=enhanced_context.get("crypto_technical"),
                     )
+                    self._check_btc_publication(result, enhanced_context)
 
             # Step 8: 保存分析历史记录
             if result and result.success:
@@ -1084,7 +1088,8 @@ class StockAnalysisPipeline:
 
         # Issue #234：盘中分析使用实时 OHLC 与趋势 MA 覆盖 today。
         # 防护条件：trend_result.ma5 > 0 表示 MA 计算已成功且数据量充足。
-        if realtime_quote and trend_result and trend_result.ma5 > 0:
+        if (realtime_quote and trend_result and trend_result.ma5 > 0
+                and not (is_crypto_code(enhanced.get('code', '')) and getattr(self, "analysis_mode", "daily") == "hourly")):
             price = getattr(realtime_quote, 'price', None)
             if price is not None and price > 0:
                 yesterday_close = None
@@ -1607,6 +1612,8 @@ class StockAnalysisPipeline:
 
             # 保存分析历史记录
             if result and result.success:
+                if is_crypto_code(code):
+                    self._check_btc_publication(result, initial_context)
                 try:
                     agent_context_snapshot = self._build_context_snapshot(
                         enhanced_context={
@@ -1670,6 +1677,34 @@ class StockAnalysisPipeline:
             logger.error(f"[{code}] Agent 分析失败: {e}")
             logger.exception(f"[{code}] Agent 详细错误信息:")
             return None
+
+    def _btc_hourly_trend(self, hourly_df, code, phase):
+        from src.btc_trend_analyzer import BtcTrendAnalyzer
+        from src.crypto_technical import BTC_HOURLY_LOOKBACK_BARS
+
+        frame = hourly_df.copy() if hourly_df is not None else pd.DataFrame()
+        frame.attrs["period"] = "hourly"
+        attrs = dict(frame.attrs)
+        frame = BtcTrendAnalyzer._closed_bars(frame).tail(BTC_HOURLY_LOOKBACK_BARS).copy()
+        frame.attrs.update(attrs)
+        return BtcTrendAnalyzer().analyze(frame, code, market_phase_context=phase)
+
+    def _check_btc_publication(self, result, context):
+        if getattr(self, "analysis_mode", "daily") != "hourly":
+            return
+        from src.services.btc_publication_guard import apply_btc_publication_guard
+
+        quote = None
+        try:
+            quote = self.fetcher_manager.get_realtime_quote(result.code, log_final_failure=False)
+        except Exception as exc:
+            logger.warning("[%s] BTC publication quote refresh failed: %s", result.code, exc)
+        apply_btc_publication_guard(
+            result, context=context, quote=self._safe_to_dict(quote),
+            now=datetime.now(timezone.utc),
+            max_quote_age_seconds=getattr(self.config, "btc_volatility_monitor_ws_stale_seconds", 30),
+            max_event_age_seconds=getattr(self.config, "btc_volatility_monitor_max_watch_minutes", 20) * 60,
+        )
 
     def _load_agent_analysis_context(self, code: str, stock_name: str) -> Dict[str, Any]:
         """Load daily-bar context for Agent pack summaries without blocking analysis."""

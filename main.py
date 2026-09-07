@@ -1492,6 +1492,7 @@ def main() -> int:
                 })
 
             if getattr(config, 'btc_volatility_monitor_enabled', False):
+                from src.services.btc_analysis_dispatcher import BtcAnalysisDispatcher
                 from src.services.btc_volatility_monitor import (
                     BTCVolatilityMonitor,
                     trial_tracking_plan_from_decision_signal,
@@ -1568,6 +1569,18 @@ def main() -> int:
                         trial_state_updater=update_trial_tracking_state,
                     )
                 )
+
+                def consume_btc_event(trigger_context):
+                    return _run_btc_analysis_with_runtime_lock(
+                        _reload_runtime_config(),
+                        args,
+                        scheduled_stock_codes,
+                        analysis_mode="hourly",
+                        trigger_source="btc_volatility",
+                        trigger_context=trigger_context,
+                    )
+
+                analysis_dispatcher = BtcAnalysisDispatcher(consume_btc_event)
 
                 def btc_volatility_monitor_task():
                     runtime_config = _reload_runtime_config()
@@ -1651,13 +1664,9 @@ def main() -> int:
                         stats.get("entry_price"),
                         stats.get("invalidation_price"),
                     )
-                    _run_btc_analysis_with_runtime_lock(
-                        runtime_config,
-                        args,
-                        scheduled_stock_codes,
-                        analysis_mode="hourly",
-                        trigger_source="btc_volatility",
-                        trigger_context=trigger_context,
+                    analysis_dispatcher.submit(
+                        trigger_context,
+                        max_age_seconds=max(1, getattr(runtime_config, 'btc_volatility_monitor_max_watch_minutes', 20)) * 60,
                     )
 
                 background_tasks.append({
@@ -1665,6 +1674,12 @@ def main() -> int:
                     "interval_seconds": getattr(config, 'btc_volatility_monitor_interval_seconds', 60),
                     "run_immediately": True,
                     "name": "btc_volatility_monitor",
+                })
+                background_tasks.append({
+                    "task": analysis_dispatcher.run_once,
+                    "interval_seconds": 5,
+                    "run_immediately": False,
+                    "name": "btc_event_analysis",
                 })
 
             if getattr(config, 'backtest_enabled', False):
