@@ -661,6 +661,7 @@ class WalkForwardTransformerTrainer:
                 sequence_length=self.config.feature.sequence_length,
                 horizons=self.config.feature.horizons,
                 feature_columns=feature_columns,
+                bar_hours=self.config.feature.bar_hours,
             )
         except ValueError as exc:
             return {
@@ -886,7 +887,19 @@ class WalkForwardTransformerTrainer:
             direction_weights=direction_weights,
             regime_weights=regime_weights,
         )
-        latest_window, latest_at = latest_sequence(frame, sequence_length=self.config.feature.sequence_length, feature_columns=feature_columns)
+        try:
+            latest_window, latest_at = latest_sequence(
+                frame, sequence_length=self.config.feature.sequence_length,
+                feature_columns=feature_columns, bar_hours=self.config.feature.bar_hours,
+            )
+        except ValueError as exc:
+            return {
+                **base, "data_quality": "insufficient", "reason": str(exc),
+                "source_sample_count": data.sample_count,
+                "feature_count": len(feature_columns), "feature_columns": list(feature_columns),
+                "forecasts": {}, "evaluations": evaluations,
+                "oof_predictions": oof_predictions, "walk_forward": {"folds": fold_summaries},
+            }
         latest_scaled = _scale(latest_window[None, ...], self.scaler_mean, self.scaler_scale)
         latest_data = SequenceData(features=latest_scaled, returns={h: np.zeros(1, dtype=np.float32) for h in data.horizons}, volatilities={h: np.zeros(1, dtype=np.float32) for h in data.horizons}, directions={h: np.zeros(1, dtype=np.int64) for h in data.horizons}, regimes={h: np.zeros(1, dtype=np.int64) for h in data.horizons}, timestamps=np.asarray([latest_at]), feature_names=data.feature_names, horizons=data.horizons)
         predicted = self._predict(self.model, latest_data, [0])

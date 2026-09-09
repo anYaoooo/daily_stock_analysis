@@ -88,9 +88,12 @@ def _normalize_bars(bars: pd.DataFrame) -> pd.DataFrame:
         if column not in frame.columns:
             raise ValueError(f"bars missing required column: {column}")
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.dropna(subset=["date", "open", "high", "low", "close"])
+    if frame["date"].isna().any():
+        raise ValueError("bars contain invalid timestamps")
     frame = frame.sort_values("date").drop_duplicates("date", keep="last")
-    frame = frame[(frame["open"] > 0) & (frame["close"] > 0) & (frame["high"] > 0) & (frame["low"] > 0)]
+    prices = ["open", "high", "low", "close"]
+    invalid = ~np.isfinite(frame[prices]).all(axis=1) | frame[prices].le(0).any(axis=1)
+    frame.loc[invalid, prices] = np.nan
     return frame.reset_index(drop=True)
 
 
@@ -183,6 +186,14 @@ def build_transformer_feature_frame(
     if frame.empty:
         return pd.DataFrame()
 
+    # Restore missing bars before rolling features and positional future labels.
+    # A missing hour must not become a shorter model horizon.
+    duration = pd.Timedelta(hours=cfg.bar_hours)
+    grid = pd.date_range(frame["date"].iloc[0], frame["date"].iloc[-1], freq=duration)
+    if not frame["date"].isin(grid).all():
+        raise ValueError("bar timestamps do not align with configured bar_hours")
+    frame = frame.set_index("date").reindex(grid).rename_axis("date").reset_index()
+
     close = frame["close"].astype(float)
     open_price = frame["open"].astype(float)
     high = frame["high"].astype(float)
@@ -272,17 +283,24 @@ def build_transformer_feature_frame(
         future_return = np.log(close.shift(-horizon) / close)
         next_returns = pd.concat([log_return.shift(-offset) for offset in range(1, horizon + 1)], axis=1)
         future_volatility = np.sqrt(next_returns.pow(2).mean(axis=1, skipna=False))
+        path_valid = pd.concat(
+            [close.shift(-offset).notna() for offset in range(0, horizon + 1)], axis=1
+        ).all(axis=1)
+        future_return = future_return.where(path_valid)
         result[f"target_return_{name}"] = future_return
-        result[f"target_direction_{name}"] = np.select(
+        direction = np.select(
             [future_return > neutral_band, future_return < -neutral_band], [1, -1], default=0
         ).astype(float)
+        result[f"target_direction_{name}"] = pd.Series(direction, index=result.index).where(future_return.notna())
         result[f"target_volatility_{name}"] = future_volatility
         result[f"target_regime_{name}"] = [
             _regime(return_value, volatility, cfg, neutral_band)
             for return_value, volatility in zip(future_return, future_volatility)
         ]
 
-    return result.replace([np.inf, -np.inf], np.nan)
+    result = result.replace([np.inf, -np.inf], np.nan)
+    result.attrs["bar_hours"] = cfg.bar_hours
+    return result
 
 
 __all__ = [

@@ -2550,6 +2550,7 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
         records: List[Dict[str, Any]],
         *,
         sync_state: Dict[str, Any],
+        preserve_existing_funding: bool = False,
     ) -> int:
         """Persist closed crypto bars and their coverage checkpoint atomically."""
         if not records:
@@ -2561,9 +2562,32 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
         }
 
         def _write(session: Session) -> int:
+            write_records = [dict(record) for record in records]
+            content_hash = sync_state.get('content_hash')
+            if preserve_existing_funding:
+                # Backfills fetch prices only. Merge under the write transaction
+                # so the funding fields and checkpoint describe the stored rows.
+                existing_rows = session.execute(
+                    select(CryptoOhlcvBar).where(
+                        and_(*[getattr(CryptoOhlcvBar, key) == value for key, value in identity.items()]),
+                        CryptoOhlcvBar.open_time >= min(row['open_time'] for row in records),
+                        CryptoOhlcvBar.open_time <= max(row['open_time'] for row in records),
+                    ).with_for_update()
+                ).scalars().all()
+                existing_by_time = {row.open_time: row for row in existing_rows}
+                digest = hashlib.sha256()
+                for record in write_records:
+                    existing = existing_by_time.get(record['open_time'])
+                    if existing is not None:
+                        record['funding_rates'] = existing.funding_rates
+                        record['funding_complete'] = existing.funding_complete
+                    digest.update(json.dumps(
+                        record, ensure_ascii=True, default=str, sort_keys=True, separators=(',', ':'),
+                    ).encode('utf-8'))
+                content_hash = f'sha256:{digest.hexdigest()}'
             if self._is_sqlite_engine:
-                for offset in range(0, len(records), 25):
-                    stmt = sqlite_insert(CryptoOhlcvBar).values(records[offset:offset + 25])
+                for offset in range(0, len(write_records), 25):
+                    stmt = sqlite_insert(CryptoOhlcvBar).values(write_records[offset:offset + 25])
                     excluded = stmt.excluded
                     session.execute(
                         stmt.on_conflict_do_update(
@@ -2591,7 +2615,7 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                         )
                     )
             else:
-                for record in records:
+                for record in write_records:
                     existing = session.execute(
                         select(CryptoOhlcvBar).where(
                             and_(
@@ -2622,7 +2646,7 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
             state_values = {
                 **identity,
                 'latest_closed_at': sync_state.get('latest_closed_at'),
-                'content_hash': sync_state.get('content_hash'),
+                'content_hash': content_hash,
                 'source': sync_state.get('source'),
                 'synced_at': sync_state['synced_at'],
             }

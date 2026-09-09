@@ -57,17 +57,35 @@ def _feature_columns(frame: pd.DataFrame, columns: Optional[Sequence[str]]) -> l
     return selected
 
 
+def _contiguous_windows(frame: pd.DataFrame, length: int, bar_hours: Optional[float]) -> np.ndarray:
+    """Check only edges inside a window, not the edge preceding its start."""
+    if len(frame) < length:
+        return np.zeros(0, dtype=bool)
+    if "date" not in frame:
+        return np.ones(len(frame) - length + 1, dtype=bool)
+    dates = pd.to_datetime(frame["date"], utc=True, errors="coerce")
+    if dates.isna().any() or not dates.is_monotonic_increasing or dates.duplicated().any():
+        raise ValueError("sequence dates must be valid, unique and increasing")
+    hours = bar_hours if bar_hours is not None else frame.attrs.get("bar_hours")
+    duration = pd.Timedelta(hours=float(hours)) if hours is not None else dates.diff().dropna().min()
+    if pd.isna(duration) or duration <= pd.Timedelta(0):
+        raise ValueError("sequence bar duration must be positive")
+    edges = dates.diff().iloc[1:].eq(duration).to_numpy()
+    return np.lib.stride_tricks.sliding_window_view(edges, length - 1).all(axis=1)
+
+
 def build_sequences(
     frame: pd.DataFrame,
     *,
     sequence_length: int,
     horizons: Mapping[str, int] | Sequence[str],
     feature_columns: Optional[Sequence[str]] = None,
+    bar_hours: Optional[float] = None,
 ) -> SequenceData:
     """Build windows ending at ``t`` with labels strictly after ``t``.
 
-    Rows with missing feature/label values are discarded before windowing. The
-    caller must fit any scaler on the returned training subset only.
+    Missing rows stay on the original time axis. Windows crossing a missing
+    row or a time gap are discarded instead of compressing the sequence.
     """
 
     _require_torch()
@@ -76,12 +94,12 @@ def build_sequences(
     length = max(2, int(sequence_length))
     columns = _feature_columns(frame, feature_columns)
     horizon_names = tuple(horizons.keys()) if isinstance(horizons, Mapping) else tuple(horizons)
-    required = [*columns]
+    required = []
     for name in horizon_names:
         required.extend(
             [f"target_return_{name}", f"target_volatility_{name}", f"target_direction_{name}", f"target_regime_{name}"]
         )
-    clean = frame.dropna(subset=required).reset_index(drop=True)
+    clean = frame.reset_index(drop=True).copy()
     if len(clean) < length:
         raise ValueError(f"not enough complete rows for sequence_length={length}")
 
@@ -90,17 +108,24 @@ def build_sequences(
     # row-by-row iloc loop dominated long-history training time without
     # changing the leakage boundary or label alignment.
     windows = np.lib.stride_tricks.sliding_window_view(values, length, axis=0)
-    windows = np.moveaxis(windows, -1, 1).copy()
-    timestamps = clean["date"].to_numpy()[length - 1 :] if "date" in clean.columns else np.arange(len(windows))
+    windows = np.moveaxis(windows, -1, 1)
+    valid = np.isfinite(values).all(axis=1)
+    window_valid = np.lib.stride_tricks.sliding_window_view(valid, length, axis=0).all(axis=1)
+    window_valid &= _contiguous_windows(clean, length, bar_hours)
+    window_valid &= clean[required].notna().all(axis=1).to_numpy()[length - 1:]
+    if not window_valid.any():
+        raise ValueError(f"not enough continuous complete rows for sequence_length={length}")
+    windows = windows[window_valid]
+    timestamps = clean["date"].to_numpy()[length - 1 :][window_valid] if "date" in clean.columns else np.arange(len(window_valid))[window_valid]
     returns: dict[str, np.ndarray] = {}
     volatilities: dict[str, np.ndarray] = {}
     directions: dict[str, np.ndarray] = {}
     regimes: dict[str, np.ndarray] = {}
     for name in horizon_names:
-        returns[name] = clean[f"target_return_{name}"].to_numpy(dtype=np.float32)[length - 1 :]
-        volatilities[name] = clean[f"target_volatility_{name}"].to_numpy(dtype=np.float32)[length - 1 :]
-        directions[name] = clean[f"target_direction_{name}"].to_numpy(dtype=np.int64)[length - 1 :] + 1  # -1/0/1 -> 0/1/2
-        regime_values = clean[f"target_regime_{name}"].astype(str).to_numpy()[length - 1 :]
+        returns[name] = clean[f"target_return_{name}"].to_numpy(dtype=np.float32)[length - 1 :][window_valid]
+        volatilities[name] = clean[f"target_volatility_{name}"].to_numpy(dtype=np.float32)[length - 1 :][window_valid]
+        directions[name] = clean[f"target_direction_{name}"].to_numpy()[length - 1 :][window_valid].astype(np.int64) + 1  # -1/0/1 -> 0/1/2
+        regime_values = clean[f"target_regime_{name}"].astype(str).to_numpy()[length - 1 :][window_valid]
         unknown = sorted(set(regime_values) - set(REGIME_TO_INDEX))
         if unknown:
             raise ValueError(f"unsupported regime label: {unknown[0]}")
@@ -157,15 +182,17 @@ def latest_sequence(
     *,
     sequence_length: int,
     feature_columns: Sequence[str],
+    bar_hours: Optional[float] = None,
 ) -> tuple[np.ndarray, Any]:
     """Return the latest feature-only window for inference."""
 
-    clean = frame.dropna(subset=list(feature_columns)).reset_index(drop=True)
     length = max(2, int(sequence_length))
-    if len(clean) < length:
-        raise ValueError(f"not enough feature rows for sequence_length={length}")
-    latest = clean.iloc[-1]
-    return clean[list(feature_columns)].to_numpy(dtype=np.float32)[-length:], latest.get("date")
+    clean = frame.reset_index(drop=True).copy()
+    contiguous = _contiguous_windows(clean, length, bar_hours)
+    values = clean[list(feature_columns)].to_numpy(dtype=np.float32)[-length:]
+    if len(values) < length or not contiguous[-1] or not np.isfinite(values).all():
+        raise ValueError(f"latest window is not continuous and complete for sequence_length={length}")
+    return values, clean.iloc[-1].get("date")
 
 
 __all__ = ["REGIME_LABELS", "SequenceData", "SequenceDataset", "build_sequences", "latest_sequence"]

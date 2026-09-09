@@ -88,10 +88,11 @@ def run_research_experiment(
 
     feature_frame = build_transformer_feature_frame(bars, config=config.feature, as_of=as_of)
     available_features = tuple(column for column in feature_frame.columns if column.startswith("feature_"))
-    # Materialize one common complete feature frame.  Reusing it for every
-    # candidate prevents an ablated column's NaNs from changing the sample
-    # count, labels, or validation-window origins.
-    common_feature_frame = feature_frame.dropna(subset=list(available_features)).reset_index(drop=True)
+    # Keep a common invalid-row mask without removing time steps, so ablation
+    # cannot recover a window that was unavailable to the full feature set.
+    common_feature_frame = feature_frame.copy()
+    incomplete = common_feature_frame[list(available_features)].isna().any(axis=1)
+    common_feature_frame.loc[incomplete, list(available_features)] = float("nan")
     label_signature = _label_signature(common_feature_frame)
     requested_ablation = tuple(dict.fromkeys(str(item) for item in (ablation_features or ()) if str(item)))
     unknown = [item for item in requested_ablation if item not in available_features]

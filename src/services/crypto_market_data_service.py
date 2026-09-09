@@ -219,7 +219,10 @@ class CryptoMarketDataService:
                         f"{cursor.isoformat()} ~ {chunk_end.isoformat()}: "
                         f"expected={expected}, actual={len(closed)}"
                     )
-                written = self._persist(closed, identity=identity, period=period, fetched_at=fetched_at)
+                written = self._persist(
+                    closed, identity=identity, period=period, fetched_at=fetched_at,
+                    preserve_existing_funding=True,
+                )
                 fetched_chunks += 1
                 written_bars += written
                 event = {
@@ -413,7 +416,10 @@ class CryptoMarketDataService:
         output.attrs.update(frame.attrs)
         return output.reset_index(drop=True)
 
-    def _persist(self, frame: pd.DataFrame, *, identity: dict[str, str], period: str, fetched_at: datetime) -> int:
+    def _persist(
+        self, frame: pd.DataFrame, *, identity: dict[str, str], period: str,
+        fetched_at: datetime, preserve_existing_funding: bool = False,
+    ) -> int:
         records = []
         source = str(frame.attrs.get("source") or "CryptoFetcher")
         for row in frame.to_dict(orient="records"):
@@ -448,6 +454,7 @@ class CryptoMarketDataService:
         content_hash = self._content_hash(records)
         return self.db.upsert_crypto_ohlcv_bars(
             records,
+            preserve_existing_funding=preserve_existing_funding,
             sync_state={
                 **identity,
                 "period": period,

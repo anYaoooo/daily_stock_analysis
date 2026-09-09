@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import pandas as pd
+import json
+import pytest
 from sqlalchemy import text
 
 from src.services.crypto_market_data_service import CryptoMarketDataService
@@ -283,3 +285,56 @@ def test_history_api_keeps_non_cached_crypto_periods_on_existing_fetcher() -> No
 
     assert response["data"][0]["close"] == 101.0
     fetcher.get_kline_data.assert_called_once_with("BTC", period="four_hour", days=1)
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("sqlite_upsert", [False, True])
+def test_backfill_preserves_funding_on_overlap_and_refreshes_prices(tmp_path, force, sqlite_upsert):
+    DatabaseManager.reset_instance()
+    db = DatabaseManager(db_url="sqlite:///:memory:")
+    db._is_sqlite_engine = sqlite_upsert
+    fetcher = Mock()
+    service = CryptoMarketDataService(
+        db_manager=db, fetcher=fetcher,
+        now_provider=lambda: datetime(2026, 8, 7, tzinfo=timezone.utc),
+    )
+    identity = service._identity("BTC", {"type": "perpetual", "venue": "okx"})
+    dates = pd.date_range("2026-08-06", periods=4, freq="h")
+    frame = _frame({
+        "date": dates, "open": 100., "high": 102., "low": 99., "close": 101., "volume": 10.,
+        "execution_open": 100., "execution_high": 102., "execution_low": 99., "execution_close": 101.,
+        "mark_open": 100., "mark_high": 102., "mark_low": 99., "mark_close": 101.,
+        "funding_rates": [(0.0001,), (), (0.0002,), ()],
+        "funding_complete": [True, True, False, False],
+    }, source="okx_ccxt")
+    now = datetime(2026, 8, 7)
+    service._persist(service._closed_dataframe(frame.iloc[:3], period="hourly", fetched_at=now),
+                     identity=identity, period="hourly", fetched_at=now)
+    fresh = frame.copy()
+    fresh["funding_rates"] = [()] * 4
+    fresh["funding_complete"] = False
+    fresh["close"] = 101.5
+    fetcher.get_perpetual_kline_range.return_value = fresh
+    start, end = dates[0].to_pydatetime(), dates[-1].to_pydatetime()
+    try:
+        service.backfill_perpetual_history(start_at=start, end_at=end, force=force)
+        exported = service.export_history_csv(tmp_path / "bars.csv", code="BTC", start_at=start, end_at=end, period="hourly")
+        result = pd.read_csv(exported)
+        assert result.funding_rates.map(json.loads).tolist() == [[0.0001], [], [0.0002], []]
+        assert result.funding_complete.tolist() == [True, True, False, False]
+        assert result.close.tolist() == [101.5] * 4
+        rows = db.get_crypto_ohlcv_bars(**identity, period="hourly", start_at=start, end_at=end)
+        persisted = [{c.name: getattr(row, c.name) for c in row.__table__.columns if c.name != "id"} for row in rows]
+        with db.get_session() as session:
+            stored_hash = session.execute(text("SELECT content_hash FROM crypto_market_sync_state")).scalar()
+        assert stored_hash == service._content_hash(persisted)
+        # A genuine funding refresh can still correct an event or confirm an empty hour.
+        fresh["funding_rates"] = [(0.0003,), (), (), (0.0004,)]
+        fresh["funding_complete"] = True
+        service._persist(service._closed_dataframe(fresh, period="hourly", fetched_at=now),
+                         identity=identity, period="hourly", fetched_at=now)
+        rows = db.get_crypto_ohlcv_bars(**identity, period="hourly", start_at=start, end_at=end)
+        assert [json.loads(row.funding_rates) for row in rows] == [[0.0003], [], [], [0.0004]]
+        assert all(row.funding_complete for row in rows)
+    finally:
+        DatabaseManager.reset_instance()

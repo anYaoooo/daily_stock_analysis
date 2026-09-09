@@ -1,0 +1,3831 @@
+{
+  "research_only": true,
+  "participates_in_decision": false,
+  "protocol": {
+    "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+    "source_rows": 2161,
+    "common_feature_rows": 1438,
+    "sequence_samples": 1351,
+    "train_count": 751,
+    "train_start": "2026-07-13 20:00:00+00:00",
+    "train_end": "2026-08-14 02:00:00+00:00",
+    "calibration_count": 168,
+    "calibration_start": "2026-08-16 03:00:00+00:00",
+    "calibration_end": "2026-08-23 02:00:00+00:00",
+    "test_count": 336,
+    "test_start": "2026-08-25 03:00:00+00:00",
+    "test_end": "2026-09-08 02:00:00+00:00",
+    "purge_hours": 48,
+    "neutral_bands": {
+      "1h": 0.002,
+      "4h": 0.004,
+      "24h": 0.01
+    },
+    "seeds": [
+      7,
+      13,
+      29,
+      43,
+      71
+    ],
+    "fusion": {
+      "sequence_length": 64,
+      "d_model": 32,
+      "heads": 4,
+      "layers": 1,
+      "epochs": 20,
+      "batch_size": 128,
+      "device": "cpu"
+    },
+    "baseline": "Existing Ridge/Logistic and LightGBM defaults on the last row of the identical feature sequences; no hyperparameter selection",
+    "trade_rule": "Same class confidence >= .55, direction/return agreement, predicted edge > roundtrip cost + 5bps; non-overlapping by horizon",
+    "execution": "next-bar open to horizon-end close; net_return is sum of signed log returns minus bps, not compounded portfolio ROI",
+    "limitations": [
+      "Small recent sample; no order-book depth, fills, funding-cost or leverage simulation",
+      "Conservative +1h event availability; original publication timestamps unavailable",
+      "Test reused across predefined groups only; no post-test tuning or automatic promotion",
+      "Small Fusion diagnostic is not a retraining of the old 128-wide 256-step V6 artifact"
+    ],
+    "groups": {
+      "price_volume": [
+        "feature_log_return_1",
+        "feature_open_close_return",
+        "feature_high_low_range",
+        "feature_upper_wick",
+        "feature_lower_wick",
+        "feature_volume_log1p",
+        "feature_volume_change",
+        "feature_rsi_14",
+        "feature_atr_pct_14",
+        "feature_macd",
+        "feature_macd_signal",
+        "feature_ema_slope_12",
+        "feature_return_mean_3",
+        "feature_return_std_3",
+        "feature_momentum_3",
+        "feature_volume_zscore_3",
+        "feature_range_position_3",
+        "feature_return_mean_6",
+        "feature_return_std_6",
+        "feature_momentum_6",
+        "feature_volume_zscore_6",
+        "feature_range_position_6",
+        "feature_return_mean_12",
+        "feature_return_std_12",
+        "feature_momentum_12",
+        "feature_volume_zscore_12",
+        "feature_range_position_12",
+        "feature_return_mean_24",
+        "feature_return_std_24",
+        "feature_momentum_24",
+        "feature_volume_zscore_24",
+        "feature_range_position_24",
+        "feature_return_mean_48",
+        "feature_return_std_48",
+        "feature_momentum_48",
+        "feature_volume_zscore_48",
+        "feature_range_position_48",
+        "feature_return_mean_96",
+        "feature_return_std_96",
+        "feature_momentum_96",
+        "feature_volume_zscore_96",
+        "feature_range_position_96",
+        "feature_return_mean_192",
+        "feature_return_std_192",
+        "feature_momentum_192",
+        "feature_volume_zscore_192",
+        "feature_range_position_192",
+        "feature_vwap_deviation_24",
+        "feature_bollinger_position_24"
+      ],
+      "funding_oi": [
+        "feature_log_return_1",
+        "feature_open_close_return",
+        "feature_high_low_range",
+        "feature_upper_wick",
+        "feature_lower_wick",
+        "feature_volume_log1p",
+        "feature_volume_change",
+        "feature_rsi_14",
+        "feature_atr_pct_14",
+        "feature_macd",
+        "feature_macd_signal",
+        "feature_ema_slope_12",
+        "feature_return_mean_3",
+        "feature_return_std_3",
+        "feature_momentum_3",
+        "feature_volume_zscore_3",
+        "feature_range_position_3",
+        "feature_return_mean_6",
+        "feature_return_std_6",
+        "feature_momentum_6",
+        "feature_volume_zscore_6",
+        "feature_range_position_6",
+        "feature_return_mean_12",
+        "feature_return_std_12",
+        "feature_momentum_12",
+        "feature_volume_zscore_12",
+        "feature_range_position_12",
+        "feature_return_mean_24",
+        "feature_return_std_24",
+        "feature_momentum_24",
+        "feature_volume_zscore_24",
+        "feature_range_position_24",
+        "feature_return_mean_48",
+        "feature_return_std_48",
+        "feature_momentum_48",
+        "feature_volume_zscore_48",
+        "feature_range_position_48",
+        "feature_return_mean_96",
+        "feature_return_std_96",
+        "feature_momentum_96",
+        "feature_volume_zscore_96",
+        "feature_range_position_96",
+        "feature_return_mean_192",
+        "feature_return_std_192",
+        "feature_momentum_192",
+        "feature_volume_zscore_192",
+        "feature_range_position_192",
+        "feature_vwap_deviation_24",
+        "feature_bollinger_position_24",
+        "feature_funding_rate",
+        "feature_funding_rate_missing",
+        "feature_open_interest",
+        "feature_open_interest_missing",
+        "feature_open_interest_change"
+      ],
+      "funding_oi_taker": [
+        "feature_log_return_1",
+        "feature_open_close_return",
+        "feature_high_low_range",
+        "feature_upper_wick",
+        "feature_lower_wick",
+        "feature_volume_log1p",
+        "feature_volume_change",
+        "feature_rsi_14",
+        "feature_atr_pct_14",
+        "feature_macd",
+        "feature_macd_signal",
+        "feature_ema_slope_12",
+        "feature_return_mean_3",
+        "feature_return_std_3",
+        "feature_momentum_3",
+        "feature_volume_zscore_3",
+        "feature_range_position_3",
+        "feature_return_mean_6",
+        "feature_return_std_6",
+        "feature_momentum_6",
+        "feature_volume_zscore_6",
+        "feature_range_position_6",
+        "feature_return_mean_12",
+        "feature_return_std_12",
+        "feature_momentum_12",
+        "feature_volume_zscore_12",
+        "feature_range_position_12",
+        "feature_return_mean_24",
+        "feature_return_std_24",
+        "feature_momentum_24",
+        "feature_volume_zscore_24",
+        "feature_range_position_24",
+        "feature_return_mean_48",
+        "feature_return_std_48",
+        "feature_momentum_48",
+        "feature_volume_zscore_48",
+        "feature_range_position_48",
+        "feature_return_mean_96",
+        "feature_return_std_96",
+        "feature_momentum_96",
+        "feature_volume_zscore_96",
+        "feature_range_position_96",
+        "feature_return_mean_192",
+        "feature_return_std_192",
+        "feature_momentum_192",
+        "feature_volume_zscore_192",
+        "feature_range_position_192",
+        "feature_vwap_deviation_24",
+        "feature_bollinger_position_24",
+        "feature_funding_rate",
+        "feature_funding_rate_missing",
+        "feature_open_interest",
+        "feature_open_interest_missing",
+        "feature_open_interest_change",
+        "feature_ofi",
+        "feature_ofi_missing"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "group": "price_volume",
+      "model": "linear",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 0.2,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.48214285714285715,
+          "balanced_accuracy": 0.3775618049811598,
+          "macro_f1": 0.3682193804282415,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20823595117400986,
+          "return_mae": 0.002629241906106472,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 3.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            40,
+            211,
+            85
+          ],
+          "trading": {
+            "14": {
+              "trades": 4,
+              "decision_samples": 336,
+              "signal_rate": 0.01190476,
+              "net_return": -0.01242555,
+              "avg_net_return": -0.00310639,
+              "win_rate": 0.5,
+              "profit_factor": 0.1158748,
+              "max_drawdown": 0.01405406
+            },
+            "30": {
+              "trades": 1,
+              "decision_samples": 336,
+              "signal_rate": 0.00297619,
+              "net_return": -0.0074244,
+              "avg_net_return": -0.0074244,
+              "win_rate": 0.0,
+              "profit_factor": 0.0,
+              "max_drawdown": 0.0074244
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.4255952380952381,
+          "balanced_accuracy": 0.39342632675966005,
+          "macro_f1": 0.385229116263599,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.2145002023610501,
+          "return_mae": 0.005798430647701025,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 3.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            88,
+            144,
+            104
+          ],
+          "trading": {
+            "14": {
+              "trades": 4,
+              "decision_samples": 84,
+              "signal_rate": 0.04761905,
+              "net_return": 0.0087834,
+              "avg_net_return": 0.00219585,
+              "win_rate": 0.75,
+              "profit_factor": 1.80208986,
+              "max_drawdown": 0.01095065
+            },
+            "30": {
+              "trades": 3,
+              "decision_samples": 84,
+              "signal_rate": 0.03571429,
+              "net_return": -0.00179218,
+              "avg_net_return": -0.00059739,
+              "win_rate": 0.66666667,
+              "profit_factor": 0.85720395,
+              "max_drawdown": 0.01255065
+            },
+            "50": {
+              "trades": 3,
+              "decision_samples": 84,
+              "signal_rate": 0.03571429,
+              "net_return": -0.00779218,
+              "avg_net_return": -0.00259739,
+              "win_rate": 0.66666667,
+              "profit_factor": 0.46447865,
+              "max_drawdown": 0.01455065
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.35119047619047616,
+          "balanced_accuracy": 0.43850141086983196,
+          "macro_f1": 0.3600120493388719,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2742298017498085,
+          "return_mae": 0.020175950601696968,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            37,
+            59,
+            240
+          ],
+          "trading": {
+            "14": {
+              "trades": 6,
+              "decision_samples": 14,
+              "signal_rate": 0.42857143,
+              "net_return": -0.00804649,
+              "avg_net_return": -0.00134108,
+              "win_rate": 0.5,
+              "profit_factor": 0.80733263,
+              "max_drawdown": 0.03071754
+            },
+            "30": {
+              "trades": 6,
+              "decision_samples": 14,
+              "signal_rate": 0.42857143,
+              "net_return": -0.01764649,
+              "avg_net_return": -0.00294108,
+              "win_rate": 0.5,
+              "profit_factor": 0.62102415,
+              "max_drawdown": 0.03518596
+            },
+            "50": {
+              "trades": 6,
+              "decision_samples": 14,
+              "signal_rate": 0.42857143,
+              "net_return": -0.02964649,
+              "avg_net_return": -0.00494108,
+              "win_rate": 0.5,
+              "profit_factor": 0.43598847,
+              "max_drawdown": 0.04208095
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "lightgbm",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 1.6,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5416666666666666,
+          "balanced_accuracy": 0.37014061207609594,
+          "macro_f1": 0.33590165435050684,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.19229442043097977,
+          "return_mae": 0.0025662337703907523,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.3,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            11,
+            281,
+            44
+          ],
+          "trading": {
+            "14": {
+              "trades": 2,
+              "decision_samples": 336,
+              "signal_rate": 0.00595238,
+              "net_return": 0.00527123,
+              "avg_net_return": 0.00263562,
+              "win_rate": 0.5,
+              "profit_factor": 2.88128216,
+              "max_drawdown": 0.00280194
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.41369047619047616,
+          "balanced_accuracy": 0.36285072951739616,
+          "macro_f1": 0.363409276144772,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.21928545951826087,
+          "return_mae": 0.005813004411464938,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.6,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            47,
+            170,
+            119
+          ],
+          "trading": {
+            "14": {
+              "trades": 5,
+              "decision_samples": 84,
+              "signal_rate": 0.05952381,
+              "net_return": -0.00984701,
+              "avg_net_return": -0.0019694,
+              "win_rate": 0.4,
+              "profit_factor": 0.40130286,
+              "max_drawdown": 0.01085588
+            },
+            "30": {
+              "trades": 5,
+              "decision_samples": 84,
+              "signal_rate": 0.05952381,
+              "net_return": -0.01784701,
+              "avg_net_return": -0.0035694,
+              "win_rate": 0.2,
+              "profit_factor": 0.18277412,
+              "max_drawdown": 0.01784701
+            },
+            "50": {
+              "trades": 2,
+              "decision_samples": 84,
+              "signal_rate": 0.02380952,
+              "net_return": -0.00059961,
+              "avg_net_return": -0.00029981,
+              "win_rate": 0.5,
+              "profit_factor": 0.76859036,
+              "max_drawdown": 0.00259113
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.37202380952380953,
+          "balanced_accuracy": 0.328847687400319,
+          "macro_f1": 0.3320378297585567,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.21755672032891638,
+          "return_mae": 0.016799407050473305,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            77,
+            179,
+            80
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "fusion",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 45.0,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5565476190476191,
+          "balanced_accuracy": 0.3376068376068376,
+          "macro_f1": 0.24644265733699391,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.2029861887499028,
+          "return_mae": 0.0025316859490093642,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            1,
+            335,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5476190476190477,
+          "balanced_accuracy": 0.32451499118165783,
+          "macro_f1": 0.2363519588953115,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1996218457791351,
+          "return_mae": 0.005384597037831869,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            330,
+            6
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5327380952380952,
+          "balanced_accuracy": 0.35677830940988836,
+          "macro_f1": 0.2915080127634841,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20514362713340145,
+          "return_mae": 0.01288334830664842,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            19,
+            317,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "fusion",
+      "seed": 13,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 41.5,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5595238095238095,
+          "balanced_accuracy": 0.3443617314585057,
+          "macro_f1": 0.26248548199767713,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20178128609287044,
+          "return_mae": 0.0025184640939460447,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            4,
+            332,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.19760585614146015,
+          "return_mae": 0.005237400504713804,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.4,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5208333333333334,
+          "balanced_accuracy": 0.3346690590111643,
+          "macro_f1": 0.24081525312294547,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2081399864113178,
+          "return_mae": 0.012796463599601878,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            5,
+            331,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "fusion",
+      "seed": 29,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 42.2,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.33617084826762245,
+          "macro_f1": 0.24756509640230573,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20545261897192935,
+          "return_mae": 0.002517537476921197,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            330,
+            6
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5684523809523809,
+          "balanced_accuracy": 0.341991341991342,
+          "macro_f1": 0.25779541915757037,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1937434724060032,
+          "return_mae": 0.005060663411785295,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            2,
+            334,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5297619047619048,
+          "balanced_accuracy": 0.34035087719298246,
+          "macro_f1": 0.24381106394447813,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20405016737921883,
+          "return_mae": 0.013385195901085794,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            2,
+            334,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "fusion",
+      "seed": 43,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 43.7,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.2018765228195472,
+          "return_mae": 0.0025032468517112404,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.20038497833337474,
+          "return_mae": 0.005083788503659225,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.5,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.4642857142857143,
+          "balanced_accuracy": 0.31806220095693777,
+          "macro_f1": 0.2700097334531297,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20877195527938425,
+          "return_mae": 0.01293102687484974,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            64,
+            272,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "price_volume",
+      "model": "fusion",
+      "seed": 71,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 41.8,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20713700640843527,
+          "return_mae": 0.002594975159378619,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1952885344747032,
+          "return_mae": 0.0050417459749766995,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.3,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5178571428571429,
+          "balanced_accuracy": 0.37153110047846893,
+          "macro_f1": 0.3285616905248807,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20955937643965966,
+          "return_mae": 0.012552649087846871,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            68,
+            268,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "linear",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 0.1,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.48214285714285715,
+          "balanced_accuracy": 0.3665678706001287,
+          "macro_f1": 0.3562639718826331,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20686285824023948,
+          "return_mae": 0.0026968657039105892,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 3.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            38,
+            222,
+            76
+          ],
+          "trading": {
+            "14": {
+              "trades": 5,
+              "decision_samples": 336,
+              "signal_rate": 0.01488095,
+              "net_return": -0.02966092,
+              "avg_net_return": -0.00593218,
+              "win_rate": 0.2,
+              "profit_factor": 0.04608444,
+              "max_drawdown": 0.02966092
+            },
+            "30": {
+              "trades": 2,
+              "decision_samples": 336,
+              "signal_rate": 0.00595238,
+              "net_return": -0.01639976,
+              "avg_net_return": -0.00819988,
+              "win_rate": 0.0,
+              "profit_factor": 0.0,
+              "max_drawdown": 0.01639976
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.2708333333333333,
+          "balanced_accuracy": 0.3694083694083694,
+          "macro_f1": 0.26257284948947335,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.2416458230501739,
+          "return_mae": 0.005945348646491766,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 3.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            90,
+            26,
+            220
+          ],
+          "trading": {
+            "14": {
+              "trades": 7,
+              "decision_samples": 84,
+              "signal_rate": 0.08333333,
+              "net_return": -0.00060769,
+              "avg_net_return": -8.681e-05,
+              "win_rate": 0.57142857,
+              "profit_factor": 0.968056,
+              "max_drawdown": 0.01894324
+            },
+            "30": {
+              "trades": 6,
+              "decision_samples": 84,
+              "signal_rate": 0.07142857,
+              "net_return": -0.01028813,
+              "avg_net_return": -0.00171469,
+              "win_rate": 0.5,
+              "profit_factor": 0.56815526,
+              "max_drawdown": 0.02382368
+            },
+            "50": {
+              "trades": 5,
+              "decision_samples": 84,
+              "signal_rate": 0.05952381,
+              "net_return": -0.02427965,
+              "avg_net_return": -0.00485593,
+              "win_rate": 0.4,
+              "profit_factor": 0.18589356,
+              "max_drawdown": 0.02982368
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.31547619047619047,
+          "balanced_accuracy": 0.4513004539320329,
+          "macro_f1": 0.2925914019942076,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2864785854535754,
+          "return_mae": 0.016843022778630257,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            146,
+            7,
+            183
+          ],
+          "trading": {
+            "14": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.00380446,
+              "avg_net_return": -0.00042272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.9221351,
+              "max_drawdown": 0.03748215
+            },
+            "30": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.01820446,
+              "avg_net_return": -0.00202272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.67056593,
+              "max_drawdown": 0.04388215
+            },
+            "50": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.03620446,
+              "avg_net_return": -0.00402272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.42768617,
+              "max_drawdown": 0.05277714
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "lightgbm",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 1.6,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5416666666666666,
+          "balanced_accuracy": 0.3509902582483228,
+          "macro_f1": 0.29917703426339737,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.19256522773054144,
+          "return_mae": 0.002512170404794514,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.3,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            7,
+            301,
+            28
+          ],
+          "trading": {
+            "14": {
+              "trades": 1,
+              "decision_samples": 336,
+              "signal_rate": 0.00297619,
+              "net_return": 0.00807317,
+              "avg_net_return": 0.00807317,
+              "win_rate": 1.0,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.44047619047619047,
+          "balanced_accuracy": 0.3919833253166587,
+          "macro_f1": 0.39215564075899273,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.2170935068958586,
+          "return_mae": 0.00571278818375041,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.7000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            55,
+            169,
+            112
+          ],
+          "trading": {
+            "14": {
+              "trades": 4,
+              "decision_samples": 84,
+              "signal_rate": 0.04761905,
+              "net_return": -0.00037064,
+              "avg_net_return": -9.266e-05,
+              "win_rate": 0.5,
+              "profit_factor": 0.94683168,
+              "max_drawdown": 0.00627435
+            },
+            "30": {
+              "trades": 3,
+              "decision_samples": 84,
+              "signal_rate": 0.03571429,
+              "net_return": -0.00447396,
+              "avg_net_return": -0.00149132,
+              "win_rate": 0.33333333,
+              "profit_factor": 0.47150541,
+              "max_drawdown": 0.00787435
+            },
+            "50": {
+              "trades": 2,
+              "decision_samples": 84,
+              "signal_rate": 0.02380952,
+              "net_return": -0.00059961,
+              "avg_net_return": -0.00029981,
+              "win_rate": 0.5,
+              "profit_factor": 0.76859036,
+              "max_drawdown": 0.00259113
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.41964285714285715,
+          "balanced_accuracy": 0.34135995583364004,
+          "macro_f1": 0.3388828095503209,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.21356392632052715,
+          "return_mae": 0.016107941874080094,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            84,
+            212,
+            40
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "fusion",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 42.7,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20080463394741951,
+          "return_mae": 0.002449580290414328,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.19558327657874136,
+          "return_mae": 0.005091744257631233,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.3181818181818182,
+          "macro_f1": 0.22266401590457255,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20912716350935992,
+          "return_mae": 0.01367031508338345,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            9,
+            327,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "fusion",
+      "seed": 13,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 45.3,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5267857142857143,
+          "balanced_accuracy": 0.36683209263854427,
+          "macro_f1": 0.32165351191899866,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.2027890851224756,
+          "return_mae": 0.0024982792531175945,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.1,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            70,
+            266,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5773809523809523,
+          "balanced_accuracy": 0.3861952861952862,
+          "macro_f1": 0.3479445416428852,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1971194210390061,
+          "return_mae": 0.004958190440577995,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            30,
+            305,
+            1
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5029761904761905,
+          "balanced_accuracy": 0.32169059011164275,
+          "macro_f1": 0.229074272314829,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2065545369549455,
+          "return_mae": 0.012911729624137214,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            9,
+            327,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "fusion",
+      "seed": 29,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 46.9,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20208318903178538,
+          "return_mae": 0.002526919421986481,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1991138205201887,
+          "return_mae": 0.005214154588154794,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.49107142857142855,
+          "balanced_accuracy": 0.3480263157894737,
+          "macro_f1": 0.3050408056304283,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2073719746224628,
+          "return_mae": 0.012459021937792863,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            64,
+            272,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "fusion",
+      "seed": 43,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 44.7,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.19747082845107328,
+          "return_mae": 0.0025049974697124947,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.19677959906007733,
+          "return_mae": 0.005168742132314587,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.4,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5238095238095238,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.22916666666666666,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20260357312866797,
+          "return_mae": 0.013583001912260433,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi",
+      "model": "fusion",
+      "seed": 71,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 46.0,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5565476190476191,
+          "balanced_accuracy": 0.34080047789725204,
+          "macro_f1": 0.25563909774436094,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20269139476738168,
+          "return_mae": 0.0025407793026280823,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            332,
+            4
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5119047619047619,
+          "balanced_accuracy": 0.3688151354818021,
+          "macro_f1": 0.3596912058255303,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.20774075363453898,
+          "return_mae": 0.005418081852005614,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            56,
+            241,
+            39
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.47619047619047616,
+          "balanced_accuracy": 0.35470494417862836,
+          "macro_f1": 0.31631014953347186,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.21068896366448098,
+          "return_mae": 0.013443802257145546,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            107,
+            229,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "linear",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 0.2,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.4791666666666667,
+          "balanced_accuracy": 0.36229436632662443,
+          "macro_f1": 0.35018231854145165,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.2071417101861689,
+          "return_mae": 0.0026965453289449215,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 3.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            36,
+            222,
+            78
+          ],
+          "trading": {
+            "14": {
+              "trades": 4,
+              "decision_samples": 336,
+              "signal_rate": 0.01190476,
+              "net_return": -0.02143126,
+              "avg_net_return": -0.00535782,
+              "win_rate": 0.25,
+              "profit_factor": 0.0626719,
+              "max_drawdown": 0.02143126
+            },
+            "30": {
+              "trades": 2,
+              "decision_samples": 336,
+              "signal_rate": 0.00595238,
+              "net_return": -0.01639976,
+              "avg_net_return": -0.00819988,
+              "win_rate": 0.0,
+              "profit_factor": 0.0,
+              "max_drawdown": 0.01639976
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.2708333333333333,
+          "balanced_accuracy": 0.36984126984126986,
+          "macro_f1": 0.2617367934828252,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.24184882997570467,
+          "return_mae": 0.005945362616330385,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 3.0,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            85,
+            27,
+            224
+          ],
+          "trading": {
+            "14": {
+              "trades": 7,
+              "decision_samples": 84,
+              "signal_rate": 0.08333333,
+              "net_return": -0.00060769,
+              "avg_net_return": -8.681e-05,
+              "win_rate": 0.57142857,
+              "profit_factor": 0.968056,
+              "max_drawdown": 0.01894324
+            },
+            "30": {
+              "trades": 6,
+              "decision_samples": 84,
+              "signal_rate": 0.07142857,
+              "net_return": -0.01028813,
+              "avg_net_return": -0.00171469,
+              "win_rate": 0.5,
+              "profit_factor": 0.56815526,
+              "max_drawdown": 0.02382368
+            },
+            "50": {
+              "trades": 5,
+              "decision_samples": 84,
+              "signal_rate": 0.05952381,
+              "net_return": -0.02427965,
+              "avg_net_return": -0.00485593,
+              "win_rate": 0.4,
+              "profit_factor": 0.18589356,
+              "max_drawdown": 0.02982368
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.31845238095238093,
+          "balanced_accuracy": 0.45642865906023805,
+          "macro_f1": 0.2947766626214859,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.28681301103013607,
+          "return_mae": 0.016896435990929604,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            146,
+            6,
+            184
+          ],
+          "trading": {
+            "14": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.00380446,
+              "avg_net_return": -0.00042272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.9221351,
+              "max_drawdown": 0.03748215
+            },
+            "30": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.01820446,
+              "avg_net_return": -0.00202272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.67056593,
+              "max_drawdown": 0.04388215
+            },
+            "50": {
+              "trades": 9,
+              "decision_samples": 14,
+              "signal_rate": 0.64285714,
+              "net_return": -0.03620446,
+              "avg_net_return": -0.00402272,
+              "win_rate": 0.55555556,
+              "profit_factor": 0.42768617,
+              "max_drawdown": 0.05277714
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "lightgbm",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 1.9,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5327380952380952,
+          "balanced_accuracy": 0.36157062769966,
+          "macro_f1": 0.3297860079360619,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.19159798843035553,
+          "return_mae": 0.0025179192107952384,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.3,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            15,
+            286,
+            35
+          ],
+          "trading": {
+            "14": {
+              "trades": 1,
+              "decision_samples": 336,
+              "signal_rate": 0.00297619,
+              "net_return": 0.00807317,
+              "avg_net_return": 0.00807317,
+              "win_rate": 1.0,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.41369047619047616,
+          "balanced_accuracy": 0.36241782908449577,
+          "macro_f1": 0.36298574184409277,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.21941391838753307,
+          "return_mae": 0.0057192936812033145,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.6,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            52,
+            174,
+            110
+          ],
+          "trading": {
+            "14": {
+              "trades": 6,
+              "decision_samples": 84,
+              "signal_rate": 0.07142857,
+              "net_return": -0.00839365,
+              "avg_net_return": -0.00139894,
+              "win_rate": 0.33333333,
+              "profit_factor": 0.44020074,
+              "max_drawdown": 0.00905079
+            },
+            "30": {
+              "trades": 5,
+              "decision_samples": 84,
+              "signal_rate": 0.05952381,
+              "net_return": -0.01604192,
+              "avg_net_return": -0.00320838,
+              "win_rate": 0.2,
+              "profit_factor": 0.19924275,
+              "max_drawdown": 0.01604192
+            },
+            "50": {
+              "trades": 2,
+              "decision_samples": 84,
+              "signal_rate": 0.02380952,
+              "net_return": -0.00059961,
+              "avg_net_return": -0.00029981,
+              "win_rate": 0.5,
+              "profit_factor": 0.76859036,
+              "max_drawdown": 0.00259113
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.41369047619047616,
+          "balanced_accuracy": 0.3343378113114956,
+          "macro_f1": 0.33081539014269534,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2133542361000357,
+          "return_mae": 0.016107941874080094,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            84,
+            212,
+            40
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "fusion",
+      "seed": 7,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 46.9,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20000228257828032,
+          "return_mae": 0.0025221260399481906,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.1,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5446428571428571,
+          "balanced_accuracy": 0.34070867404200733,
+          "macro_f1": 0.2805276101050749,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.20062729584210554,
+          "return_mae": 0.005152065486083828,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.1,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            28,
+            308,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5148809523809523,
+          "balanced_accuracy": 0.374481658692185,
+          "macro_f1": 0.3323065142101324,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20697617454371334,
+          "return_mae": 0.013662173691331264,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            84,
+            252,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "fusion",
+      "seed": 13,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 47.2,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20307670686668547,
+          "return_mae": 0.00253438069404023,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 0.9,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1989167856518268,
+          "return_mae": 0.0052658938284701,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5059523809523809,
+          "balanced_accuracy": 0.32681419457735245,
+          "macro_f1": 0.24190953416110927,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20873622633649355,
+          "return_mae": 0.014486696357538995,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            14,
+            322,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "fusion",
+      "seed": 29,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 50.1,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5416666666666666,
+          "balanced_accuracy": 0.39316239316239315,
+          "macro_f1": 0.3475234957714742,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20236703924091587,
+          "return_mae": 0.0024547303202465225,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.1,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            81,
+            255,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5684523809523809,
+          "balanced_accuracy": 0.3428571428571428,
+          "macro_f1": 0.25964415052747597,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.19607990507673823,
+          "return_mae": 0.0051974065226242,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 0.9,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            333,
+            3
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.44047619047619047,
+          "balanced_accuracy": 0.3303628389154705,
+          "macro_f1": 0.29504649116548953,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.21109381870076682,
+          "return_mae": 0.013869724590339113,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            119,
+            217,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "fusion",
+      "seed": 43,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 51.8,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5565476190476191,
+          "balanced_accuracy": 0.34008822718500137,
+          "macro_f1": 0.25508234488340964,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.20037958249919988,
+          "return_mae": 0.0025052782244480163,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.0,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            5,
+            330,
+            1
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.1947313732818506,
+          "return_mae": 0.005061384656058489,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.2000000000000002,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5,
+          "balanced_accuracy": 0.31979665071770336,
+          "macro_f1": 0.22812875482198192,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.2105639567510005,
+          "return_mae": 0.012884627634198424,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            10,
+            326,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "group": "funding_oi_taker",
+      "model": "fusion",
+      "seed": 71,
+      "input_sha256": "141c0fa4fbc13047fed44c1c96f1bf130436b8564c72b61c1a47800de11f656e",
+      "protocol_signature": "7a6b1c2601f6bb77f3f372b1119d766f2d6ac1c83d9a5a41947607d84a81b7a6",
+      "elapsed_seconds": 50.7,
+      "metrics": {
+        "1h": {
+          "samples": 336,
+          "accuracy": 0.5535714285714286,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.23754789272030652,
+          "train_majority_baseline_accuracy": 0.5535714285714286,
+          "always_neutral_accuracy": 0.5535714285714286,
+          "brier_mean_over_classes": 0.1972737894481684,
+          "return_mae": 0.0025635805282894757,
+          "zero_return_mae": 0.0024294662289321423,
+          "temperature": 1.1,
+          "class_counts": [
+            78,
+            186,
+            72
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 336,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "4h": {
+          "samples": 336,
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.3333333333333333,
+          "macro_f1": 0.24,
+          "train_majority_baseline_accuracy": 0.5625,
+          "always_neutral_accuracy": 0.5625,
+          "brier_mean_over_classes": 0.20130357059385656,
+          "return_mae": 0.00522863877052183,
+          "zero_return_mae": 0.004928793292492628,
+          "temperature": 1.4,
+          "class_counts": [
+            77,
+            189,
+            70
+          ],
+          "predicted_class_counts": [
+            0,
+            336,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 84,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        },
+        "24h": {
+          "samples": 336,
+          "accuracy": 0.5208333333333334,
+          "balanced_accuracy": 0.3314393939393939,
+          "macro_f1": 0.228310502283105,
+          "train_majority_baseline_accuracy": 0.5238095238095238,
+          "always_neutral_accuracy": 0.5238095238095238,
+          "brier_mean_over_classes": 0.20595164775195246,
+          "return_mae": 0.012930731714008133,
+          "zero_return_mae": 0.013024435378611088,
+          "temperature": 3.0,
+          "class_counts": [
+            95,
+            176,
+            65
+          ],
+          "predicted_class_counts": [
+            1,
+            335,
+            0
+          ],
+          "trading": {
+            "14": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "30": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            },
+            "50": {
+              "trades": 0,
+              "decision_samples": 14,
+              "signal_rate": 0.0,
+              "net_return": 0.0,
+              "avg_net_return": null,
+              "win_rate": null,
+              "profit_factor": null,
+              "max_drawdown": 0.0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

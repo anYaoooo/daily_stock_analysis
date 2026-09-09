@@ -1,0 +1,11 @@
+{
+  "rows_restored": 32,
+  "funding_events_restored": 4,
+  "interval": [
+    "2026-08-28T00:00:00+00:00",
+    "2026-08-29T07:00:00+00:00"
+  ],
+  "csv_funding_event_rows": 135,
+  "csv_funding_complete_rows": 1083,
+  "experiment_snapshot_unchanged": true
+}

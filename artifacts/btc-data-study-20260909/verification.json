@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "runs": 21,
+  "prediction_rows_checked": 21168,
+  "checks": [
+    "input fingerprint",
+    "identical test timestamps across every model/group/seed",
+    "return and execution targets independently reconstructed from CSV",
+    "labels, accuracy and probability normalization",
+    "trade counts and net returns at 14/30/50bps independently reconstructed",
+    "train/calibration/test temporal isolation"
+  ]
+}

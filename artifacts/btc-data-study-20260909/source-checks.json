@@ -1,0 +1,36 @@
+[
+  {
+    "start": "2022-12-18T08:00Z",
+    "end": "2022-12-18T18:00Z",
+    "rows": 11,
+    "max_absolute_errors": {
+      "open": 0.0,
+      "high": 0.0,
+      "low": 0.0,
+      "close": 0.0,
+      "volume": 0.0,
+      "mark_open": 0.0,
+      "mark_high": 0.0,
+      "mark_low": 0.0,
+      "mark_close": 0.0
+    },
+    "same_venue_check_only": true
+  },
+  {
+    "start": "2026-09-08T00:00Z",
+    "end": "2026-09-08T23:00Z",
+    "rows": 24,
+    "max_absolute_errors": {
+      "open": 0.0,
+      "high": 0.0,
+      "low": 0.0,
+      "close": 0.0,
+      "volume": 0.0,
+      "mark_open": 0.0,
+      "mark_high": 0.0,
+      "mark_low": 0.0,
+      "mark_close": 0.0
+    },
+    "same_venue_check_only": true
+  }
+]

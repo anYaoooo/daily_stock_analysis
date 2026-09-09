@@ -1,0 +1,27 @@
+{
+  "series": {
+    "funding": {
+      "observations": 270,
+      "first_available": "2026-06-11 09:00:00+00:00",
+      "last_available": "2026-09-09 01:00:00+00:00",
+      "matched_bars": 2154
+    },
+    "oi": {
+      "observations": 1439,
+      "first_available": "2026-07-11 05:00:00+00:00",
+      "last_available": "2026-09-09 03:00:00+00:00",
+      "matched_bars": 1438
+    },
+    "taker": {
+      "observations": 1439,
+      "first_available": "2026-07-11 05:00:00+00:00",
+      "last_available": "2026-09-09 03:00:00+00:00",
+      "matched_bars": 1438
+    }
+  },
+  "alignment": "source timestamp + 1h; backward asof; funding tolerance 9h, OI/taker 1h",
+  "oi_scope": "OKX BTC-USDT-SWAP open interest in BTC",
+  "ofi_scope": "OKX BTC-USDT-SWAP taker (buy-sell)/(buy+sell), not order-book OFI",
+  "rows": 2161,
+  "complete_rows": 1438
+}

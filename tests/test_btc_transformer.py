@@ -150,6 +150,136 @@ def test_sequence_dataset_shapes_and_label_encoding() -> None:
     assert set(np.unique(data.regimes["1h"])).issubset({0, 1, 2, 3})
 
 
+def _sequence_frame(count=12, minutes=60):
+    return pd.DataFrame({
+        "date": pd.date_range("2026-01-01", periods=count, freq=pd.Timedelta(minutes=minutes), tz="UTC"),
+        "feature_value": np.arange(count, dtype=float),
+        "target_return_h": np.arange(count, dtype=float) / 100,
+        "target_volatility_h": 0.01,
+        "target_direction_h": 1.0,
+        "target_regime_h": "trend_up",
+    })
+
+
+@pytest.mark.parametrize("minutes", [5, 60])
+@pytest.mark.parametrize("damage", ["nan", "inf", "removed"])
+def test_sequence_builder_does_not_compress_missing_time_rows(minutes, damage) -> None:
+    frame = _sequence_frame(minutes=minutes)
+    if damage == "removed":
+        frame = frame.drop(index=5)
+    else:
+        frame.loc[5, "feature_value"] = np.nan if damage == "nan" else np.inf
+    data = build_sequences(frame, sequence_length=3, horizons={"h": 1}, bar_hours=minutes / 60)
+    ends = data.features[:, -1, 0].astype(int)
+    assert ends.tolist() == [2, 3, 4, 8, 9, 10, 11]
+    np.testing.assert_array_equal(np.diff(data.features[:, :, 0], axis=1), 1)
+    np.testing.assert_allclose(data.returns["h"], ends / 100)
+
+
+def test_missing_label_excludes_only_its_decision_not_feature_history():
+    frame = _sequence_frame()
+    frame.loc[5, ["target_direction_h", "target_return_h"]] = np.nan
+    data = build_sequences(frame, sequence_length=3, horizons={"h": 1})
+    assert data.features[:, -1, 0].tolist() == [2, 3, 4, 6, 7, 8, 9, 10, 11]
+
+
+@pytest.mark.parametrize("damage", ["nan", "inf", "removed"])
+def test_latest_window_cannot_fall_back_to_stale_history(damage):
+    from src.services.btc_transformer.dataset import latest_sequence
+    frame = _sequence_frame()
+    if damage == "removed":
+        frame = frame.drop(index=10)
+    else:
+        frame.loc[11, "feature_value"] = np.nan if damage == "nan" else np.inf
+    with pytest.raises(ValueError, match="continuous and complete"):
+        latest_sequence(frame, sequence_length=3, feature_columns=["feature_value"], bar_hours=1)
+
+
+def test_latest_window_can_start_immediately_after_a_gap():
+    from src.services.btc_transformer.dataset import latest_sequence
+    frame = _sequence_frame().drop(index=8)
+    values, timestamp = latest_sequence(frame, sequence_length=3, feature_columns=["feature_value"], bar_hours=1)
+    assert values[:, 0].tolist() == [9, 10, 11]
+    assert timestamp == frame.iloc[-1].date
+
+
+@pytest.mark.parametrize("minutes", [5, 60])
+def test_feature_labels_keep_configured_duration_across_missing_bars(minutes):
+    bars = _bars(40)
+    bars["date"] = pd.date_range("2025-01-01", periods=40, freq=pd.Timedelta(minutes=minutes), tz="UTC")
+    bars.attrs.clear()
+    frame = build_transformer_feature_frame(
+        bars.drop(index=11), config=TransformerFeatureConfig(horizons={"h": 2}, bar_hours=minutes / 60),
+    )
+    assert len(frame) == 40
+    assert pd.isna(frame.loc[11, "reference_close"])
+    assert pd.isna(frame.loc[10, "target_return_h"])
+    assert pd.isna(frame.loc[10, "target_direction_h"])
+    assert frame.loc[12, "target_return_h"] == pytest.approx(np.log(bars.loc[14, "close"] / bars.loc[12, "close"]))
+    assert pd.isna(frame.loc[10, "target_volatility_h"])
+    assert pd.isna(frame.loc[10, "target_regime_h"])
+
+
+def test_feature_builder_preserves_invalid_last_bar_as_missing():
+    bars = _bars(40)
+    bars.loc[39, "close"] = np.nan
+    frame = build_transformer_feature_frame(bars)
+    assert len(frame) == 40
+    assert frame.iloc[-1].date == bars.iloc[-1].date
+    assert pd.isna(frame.iloc[-1].reference_close)
+
+
+def test_trainer_reports_incomplete_latest_window_without_stale_forecast():
+    frame = _sequence_frame(60)
+    frame.loc[59, "feature_value"] = np.nan
+    config = TransformerTrainingConfig(
+        feature=TransformerFeatureConfig(horizons={"h": 1}, sequence_length=8, bar_hours=1),
+        epochs=1, min_train_samples=24, validation_samples=4, purge_samples=2,
+        folds=1, d_model=8, n_heads=2, layers=1, patch_length=4, stride=2,
+    )
+    result = WalkForwardTransformerTrainer(config).build(pd.DataFrame(), feature_frame=frame)
+    assert result["data_quality"] == "insufficient"
+    assert "latest window" in result["reason"]
+    assert result["forecasts"] == {}
+    assert result["evaluations"]["h"]["samples"] == 4
+
+
+def test_research_ablation_keeps_invalid_time_steps(monkeypatch):
+    from src.services.btc_transformer import research
+    frame = _sequence_frame(50)
+    frame["feature_aux"] = frame.feature_value + 1
+    frame.loc[17, "feature_aux"] = np.nan
+    monkeypatch.setattr(research, "build_transformer_feature_frame", lambda *a, **kw: frame)
+    observed = []
+
+    def build(self, bars, *, feature_frame, feature_columns, **kwargs):
+        assert len(feature_frame) == 50
+        data = build_sequences(feature_frame, sequence_length=8, horizons={"h": 1}, feature_columns=feature_columns, bar_hours=1)
+        observed.append(data.timestamps)
+        assert not any(frame.loc[17, "date"] <= stamp <= frame.loc[24, "date"] for stamp in data.timestamps)
+        return {"data_quality": "available", "walk_forward": {"folds": []}}
+
+    monkeypatch.setattr(research.WalkForwardTransformerTrainer, "build", build)
+    research.run_research_experiment(
+        pd.DataFrame(), config=TransformerTrainingConfig(epochs=20),
+        architectures=("fusion",), seeds=(7, 13, 29, 43, 71),
+        ablation_features=("feature_aux",),
+    )
+    assert len(observed) == 10
+    assert all(np.array_equal(observed[0], dates) for dates in observed)
+
+
+def test_latest_sequence_rejects_a_gap_in_the_latest_window() -> None:
+    frame = build_transformer_feature_frame(
+        _bars(380),
+        config=TransformerFeatureConfig(horizons={"15m": 3}, sequence_length=32, bar_hours=5 / 60),
+    )
+    frame.loc[frame.index[-4], "feature_log_return_1"] = np.nan
+    with pytest.raises(ValueError, match="continuous and complete"):
+        from src.services.btc_transformer.dataset import latest_sequence
+        latest_sequence(frame, sequence_length=32, feature_columns=["feature_log_return_1"], bar_hours=5 / 60)
+
+
 def test_backbones_and_fusion_emit_all_multi_task_heads() -> None:
     inputs = torch.randn(2, 32, 6)
     assert PatchTSTBackbone(feature_count=6, sequence_length=32, patch_length=8, stride=4, d_model=16, n_heads=4, layers=1)(inputs).shape == (2, 16)
