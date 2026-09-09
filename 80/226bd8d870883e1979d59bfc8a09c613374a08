@@ -1,0 +1,85 @@
+docs/CHANGELOG.md
+  s_433029ab731ac9::t_b0868977c37f66 12
+  s_9299fd8c9f3493::t_7d530129e91ec2 11
+src/services/btc_transformer/trainer.py
+  s_9299fd8c9f3493::t_9c83b1f4f4a60a 824-829
+  s_9299fd8c9f3493::t_236eb17eb594c7 8,10,457,459-461,468-471,506-510,530-531,535-547,581-582,593-594,610,731-744,762-772,781-782,937,941,1007-1008
+  s_9299fd8c9f3493::t_1522d84c8b4281 660-665,773-778
+  s_9299fd8c9f3493::t_9abdb9a627b7a6 111-114,580,616,745-752,816-823,860,873-890,974-980
+docs/btc-transformer-research.md
+  s_9299fd8c9f3493::t_7d530129e91ec2 30-33,45,49
+  s_9299fd8c9f3493::t_3e8e98555c9ac9 38,55-61
+  s_433029ab731ac9::t_b0868977c37f66 26-29,44
+  s_9299fd8c9f3493::t_800f2e6b5754de 62
+src/services/btc_transformer/liquidations.py
+  s_9299fd8c9f3493::t_8bcd7ca9a2c034 1-6,8-18,20-30,33-60,64-73,76-77
+  s_9299fd8c9f3493::t_9c83b1f4f4a60a 7,19,31-32,61-63,74-75
+artifacts/btc-label-state-wf-20260909/README.md
+  s_9299fd8c9f3493::t_3e8e98555c9ac9 1-50
+artifacts/btc-history-extension-20260909/binance_btcusdt_perpetual_funding.csv
+  s_433029ab731ac9::t_0c2beb051594cc 1-7238
+artifacts/btc-history-extension-20260909/coverage.json
+  s_433029ab731ac9::t_925cbeceddfa25 20-27
+  s_433029ab731ac9::t_0c2beb051594cc 1-19,28
+artifacts/btc-history-extension-20260909/README.md
+  s_433029ab731ac9::t_dd2045440b2859 8
+  s_433029ab731ac9::t_0784fef3447b88 1-7,9-14
+src/services/btc_transformer/research.py
+  s_9299fd8c9f3493::t_9485c18d0a526d 14,19,21,31-35,37-51,54-56,59-81,415
+  s_9299fd8c9f3493::t_1522d84c8b4281 226-227
+  s_9299fd8c9f3493::t_183d8715894897 16,36,52-53,57-58,131,167-168,200-201,289-353,356-390,393-414
+  s_9299fd8c9f3493::t_9c83b1f4f4a60a 354-355,391-392
+  s_9299fd8c9f3493::t_210018d70d08db 82-83
+  s_9299fd8c9f3493::t_145e41ddea11ef 416-417
+scripts/train_btc_transformer.py
+  s_9299fd8c9f3493::t_9485c18d0a526d 9,120-129,160-161,206,224,267
+  s_433029ab731ac9::t_2da35ca0df2adc 48-83,137,209-210
+  s_9299fd8c9f3493::t_d9bba0434ea9aa 27-28,36-47,140-142,201-205,207,211-213,218-219,259-266,274,277
+  s_9299fd8c9f3493::t_9c83b1f4f4a60a 138-139,214-217
+src/services/btc_transformer/features.py
+  s_9299fd8c9f3493::t_b4d76224ca8208 168-183,198,204,207,352,358,360-365,368
+  s_433029ab731ac9::t_2da35ca0df2adc 338
+  s_9299fd8c9f3493::t_8c40beabc67b60 19,37,184-190,192-197,199-203,205-206,208-255,374-375,388
+  s_9299fd8c9f3493::t_f5a6cf7d4a485b 191
+tests/test_btc_transformer.py
+  s_9299fd8c9f3493::t_b4d76224ca8208 133-134,159
+  s_9299fd8c9f3493::t_7d530129e91ec2 117-132,135-142
+  s_9299fd8c9f3493::t_f5f822755653fc 143-158,160-205
+  s_433029ab731ac9::t_b0868977c37f66 38,63-64,66-75
+  s_433029ab731ac9::t_ee488f46cc5574 65
+  s_433029ab731ac9::t_d5216361bb1663 76-77
+artifacts/btc-label-state-wf-20260909/long-history.json
+  s_9299fd8c9f3493::t_5cb012216756b7 1-84083
+artifacts/btc-label-state-wf-20260909/recent-oi.json
+  s_9299fd8c9f3493::t_39154b3633d9c6 1-84071
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.33",
+  "base_commit_sha": "80226bd8d870883e1979d59bfc8a09c613374a08",
+  "prompts": {},
+  "sessions": {
+    "s_433029ab731ac9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a08508-8702-7352-88e7-c9a7aeb273b9",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*"
+      }
+    },
+    "s_9299fd8c9f3493": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a08532-325f-7443-9e94-0a22ae900eb6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*"
+      }
+    }
+  }
+}
