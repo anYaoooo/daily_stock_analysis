@@ -16,7 +16,7 @@ DEFAULT_TRANSFORMER_HORIZONS = {"15m": 3, "1h": 12, "4h": 48}
 # retaining a buffer above the default 15 bps trading threshold.  The bands
 # remain configurable per horizon for datasets with different volatility.
 DEFAULT_NEUTRAL_BANDS = {"1h": 0.002, "4h": 0.004, "24h": 0.01}
-FEATURE_SET_VERSION = "btc-transformer-available-features-v2"
+FEATURE_SET_VERSION = "btc-transformer-state-features-v3"
 REGIME_LABELS = ("trend_up", "trend_down", "high_volatility", "sideways")
 
 
@@ -34,6 +34,7 @@ class TransformerFeatureConfig:
     neutral_bands: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_NEUTRAL_BANDS))
     regime_volatility_threshold: float = 0.02
     bar_hours: float = 1.0 / 12.0
+    state_features: bool = False
 
     def __post_init__(self) -> None:
         horizons = {str(name).strip(): max(1, int(value)) for name, value in dict(self.horizons).items() if str(name).strip()}
@@ -164,6 +165,94 @@ def _optional_numeric(value: Any) -> float:
         return np.nan
 
 
+STATE_DERIVATIVES = ("open_interest", "funding_rate", "funding_rate_binance", "liquidation_long", "liquidation_short")
+
+
+def _aligned_derivative(frame: pd.DataFrame, name: str) -> tuple[pd.Series, pd.Series, float]:
+    raw = frame[name].map(_optional_numeric).replace([np.inf, -np.inf], np.nan)
+    if name == "open_interest":
+        raw = raw.where(raw > 0)
+    elif name.startswith("liquidation_"):
+        raw = raw.where(raw >= 0)
+    age = (frame["date"] - frame["date"].where(raw.notna()).ffill()).dt.total_seconds() / 3600
+    max_age = 9.0 if name.startswith("funding_rate") else 2.0
+    # Liquidations are interval flows; snapshots may only survive a bounded outage.
+    series = raw if name.startswith("liquidation_") else raw.ffill().where(age <= max_age)
+    return series, age, max_age
+
+
+def _state_features(frame: pd.DataFrame, bar_hours: float) -> pd.DataFrame:
+    """Closed-bar states; unavailable derivative observations retain coverage masks."""
+    close = frame["close"]
+    returns = np.log(close).diff()
+    columns: dict[str, pd.Series] = {}
+    for hours in (1, 4, 24, 168):
+        window = max(1, int(round(hours / bar_hours)))
+        volatility = np.sqrt(returns.pow(2).rolling(window, min_periods=window).mean())
+        columns[f"feature_state_realized_vol_{hours}h"] = volatility
+        columns[f"feature_state_downside_vol_{hours}h"] = np.sqrt(
+            returns.clip(upper=0).pow(2).rolling(window, min_periods=window).mean()
+        )
+        move = np.log(close / close.shift(window))
+        path = returns.abs().rolling(window, min_periods=window).sum()
+        columns[f"feature_state_trend_efficiency_{hours}h"] = (move / path.replace(0, np.nan)).mask(path.eq(0), 0)
+    columns["feature_state_vol_ratio_4h_24h"] = (
+        columns["feature_state_realized_vol_4h"]
+        / columns["feature_state_realized_vol_24h"].replace(0, np.nan)
+    )
+
+    for name in STATE_DERIVATIVES:
+        if name not in frame:
+            continue
+        series, age, max_age = _aligned_derivative(frame, name)
+        prefix = f"feature_state_{name}"
+        columns[f"{prefix}_available"] = series.notna().astype(float)
+        columns[f"{prefix}_age_hours"] = age.fillna(max_age + bar_hours).clip(upper=max_age + bar_hours)
+        for hours in (4, 24, 168):
+            window = max(1, int(round(hours / bar_hours)))
+            roll = series.rolling(window, min_periods=window)
+            columns[f"{prefix}_coverage_{hours}h"] = series.notna().astype(float).rolling(window, min_periods=1).mean()
+            if name == "open_interest":
+                change = (series / series.shift(window) - 1).where(roll.count() == window)
+                columns[f"{prefix}_change_{hours}h"] = change.fillna(0)
+                price_move = close / close.shift(window) - 1
+                columns[f"{prefix}_price_interaction_{hours}h"] = (change * price_move).fillna(0)
+                columns[f"{prefix}_deleveraging_proxy_{hours}h"] = (
+                    (-change).clip(lower=0) * price_move.abs()
+                ).fillna(0)
+            elif name.startswith("liquidation_"):
+                columns[f"{prefix}_sum_log1p_{hours}h"] = np.log1p(roll.sum()).fillna(0)
+            else:
+                mean = roll.mean()
+                std = roll.std(ddof=0)
+                columns[f"{prefix}_mean_{hours}h"] = mean.fillna(0)
+                columns[f"{prefix}_zscore_{hours}h"] = ((series - mean) / std.replace(0, np.nan)).fillna(0)
+    if {"liquidation_long", "liquidation_short"}.issubset(frame.columns):
+        long = frame["liquidation_long"].map(_optional_numeric)
+        short = frame["liquidation_short"].map(_optional_numeric)
+        valid = np.isfinite(long) & np.isfinite(short) & long.ge(0) & short.ge(0)
+        total = long + short
+        columns["feature_state_liquidation_imbalance"] = ((long - short) / total.replace(0, np.nan)).where(valid).fillna(0)
+        columns["feature_state_liquidation_pair_available"] = valid.astype(float)
+    return pd.DataFrame(columns, index=frame.index)
+
+
+def relabel_transformer_frame(frame: pd.DataFrame, config: TransformerFeatureConfig) -> pd.DataFrame:
+    """Keep continuous regression targets intact while changing classification bands."""
+    result = frame.copy()
+    for name in config.horizons:
+        future_return = result[f"target_return_{name}"]
+        band = config.neutral_band_for(name)
+        result[f"target_neutral_band_{name}"] = band
+        direction = np.select([future_return > band, future_return < -band], [1, -1], default=0).astype(float)
+        result[f"target_direction_{name}"] = pd.Series(direction, index=result.index).where(future_return.notna())
+        result[f"target_regime_{name}"] = [
+            _regime(value, volatility, config, band)
+            for value, volatility in zip(future_return, result[f"target_volatility_{name}"])
+        ]
+    return result
+
+
 def build_transformer_feature_frame(
     bars: pd.DataFrame,
     *,
@@ -246,7 +335,7 @@ def build_transformer_feature_frame(
     # exchange fields are carried forward causally and paired with a missing
     # mask, so a missing feed cannot delete otherwise valid OHLCV windows.
     external_columns = (
-        "funding_rate", "funding_complete", "open_interest", "basis", "liquidation_long", "liquidation_short",
+        "funding_rate", "funding_rate_binance", "funding_complete", "open_interest", "basis", "liquidation_long", "liquidation_short",
         "long_short_ratio", "bid_depth", "ask_depth", "spread", "ofi", "eth_close", "sol_close",
         "dxy_close", "nasdaq_close", "vix_close", "mark_close", "execution_close",
     )
@@ -260,26 +349,32 @@ def build_transformer_feature_frame(
             continue
         source = frame[column]
         series = source.map(_optional_numeric)
-        if not series.notna().any():
+        if not cfg.state_features and not series.notna().any():
             continue
         missing = series.isna()
         # A present but constant optional feed is just as uninformative as an
         # absent feed. Keep a sparse field when its missingness carries signal,
         # otherwise omit the entire channel family.
-        if series.dropna().nunique() <= 1 and not missing.any():
+        if not cfg.state_features and series.dropna().nunique() <= 1 and not missing.any():
             continue
-        result[f"feature_{column}"] = series.ffill().fillna(0.0)
+        if cfg.state_features and column in STATE_DERIVATIVES:
+            aligned, _, _ = _aligned_derivative(frame, column)
+            missing = missing | aligned.isna()
+        else:
+            aligned = series.ffill()
+        result[f"feature_{column}"] = aligned.fillna(0.0)
         result[f"feature_{column}_missing"] = missing.astype(float)
         if column.endswith("_close") or column in {"open_interest", "basis", "bid_depth", "ask_depth"}:
-            result[f"feature_{column}_change"] = series.ffill().pct_change().replace([np.inf, -np.inf], np.nan).fillna(0.0)
+            result[f"feature_{column}_change"] = aligned.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).fillna(0.0)
         if column in {"mark_close", "execution_close"}:
             result[f"feature_{column}_basis"] = (series.ffill() / close - 1.0).replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
     # Consolidate the feature block before adding the horizon target columns;
     # long histories otherwise trigger pandas' fragmented-frame slow path.
+    if cfg.state_features:
+        result = pd.concat([result, _state_features(frame, cfg.bar_hours)], axis=1)
     result = result.copy()
     for name, horizon in cfg.horizons.items():
-        neutral_band = cfg.neutral_band_for(name)
         future_return = np.log(close.shift(-horizon) / close)
         next_returns = pd.concat([log_return.shift(-offset) for offset in range(1, horizon + 1)], axis=1)
         future_volatility = np.sqrt(next_returns.pow(2).mean(axis=1, skipna=False))
@@ -288,16 +383,9 @@ def build_transformer_feature_frame(
         ).all(axis=1)
         future_return = future_return.where(path_valid)
         result[f"target_return_{name}"] = future_return
-        direction = np.select(
-            [future_return > neutral_band, future_return < -neutral_band], [1, -1], default=0
-        ).astype(float)
-        result[f"target_direction_{name}"] = pd.Series(direction, index=result.index).where(future_return.notna())
         result[f"target_volatility_{name}"] = future_volatility
-        result[f"target_regime_{name}"] = [
-            _regime(return_value, volatility, cfg, neutral_band)
-            for return_value, volatility in zip(future_return, future_volatility)
-        ]
 
+    result = relabel_transformer_frame(result, cfg)
     result = result.replace([np.inf, -np.inf], np.nan)
     result.attrs["bar_hours"] = cfg.bar_hours
     return result

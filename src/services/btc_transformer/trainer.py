@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import hashlib
 import random
+import time
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -107,7 +108,10 @@ def walk_forward_sequence_splits(
     last = int(sample_count) - validation
     if last < first:
         return []
-    starts = np.linspace(first, last, num=min(max(int(folds), 1), last - first + 1), dtype=int)
+    # Disjoint validation blocks also leave time for prior-fold labels to mature
+    # before those labels can be used for probability calibration.
+    possible = 1 + (last - first) // (validation + purge)
+    starts = np.linspace(first, last, num=min(max(int(folds), 1), possible), dtype=int)
     result = []
     for start in dict.fromkeys(int(value) for value in starts):
         train_end = start - purge
@@ -450,13 +454,20 @@ def _targets_to_device(
 class WalkForwardTransformerTrainer:
     """Train one architecture per fold and return JSON-compatible diagnostics."""
 
-    def __init__(self, config: Optional[TransformerTrainingConfig] = None) -> None:
+    def __init__(self, config: Optional[TransformerTrainingConfig] = None, *, progress: Optional[Callable[[dict[str, Any]], None]] = None) -> None:
         self.config = config or TransformerTrainingConfig()
+        self.progress = progress
+        self.training_history: list[dict[str, Any]] = []
+        self._phase = "train"
         self.model: Optional[MultiTaskTransformer] = None
         self.feature_columns: tuple[str, ...] = ()
         self.scaler_mean: Optional[np.ndarray] = None
         self.scaler_scale: Optional[np.ndarray] = None
         self.target_scales: Optional[dict[str, dict[str, float]]] = None
+
+    def _emit(self, event: str, **values: Any) -> None:
+        if self.progress is not None:
+            self.progress({"event": event, "phase": self._phase, "seed": self.config.seed, **values})
 
     def _new_model(self, feature_count: int, horizons: Sequence[str]) -> MultiTaskTransformer:
         return MultiTaskTransformer(
@@ -492,8 +503,11 @@ class WalkForwardTransformerTrainer:
             pin_memory=pin_memory,
         )
         optimizer = torch.optim.AdamW(model.parameters(), lr=self.config.learning_rate, weight_decay=self.config.weight_decay)
-        for _ in range(self.config.epochs):
-            for inputs, targets in loader:
+        started = last_update = time.monotonic()
+        total_batches = len(loader) * self.config.epochs
+        for epoch in range(self.config.epochs):
+            loss_sum, samples = 0.0, 0
+            for batch, (inputs, targets) in enumerate(loader, 1):
                 inputs = inputs.to(self.config.device, non_blocking=pin_memory)
                 targets = _targets_to_device(
                     targets,
@@ -513,9 +527,24 @@ class WalkForwardTransformerTrainer:
                     regime_loss_weight=self.config.regime_loss_weight,
                     direction_consistency_weight=self.config.direction_consistency_weight,
                 )
+                if not torch.isfinite(loss):
+                    raise RuntimeError(f"non-finite training loss in {self._phase}, epoch {epoch + 1}, batch {batch}")
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                 optimizer.step()
+                samples += len(inputs)
+                loss_sum += float(loss.detach().item()) * len(inputs)
+                now = time.monotonic()
+                if now - last_update >= 5 or batch == len(loader):
+                    completed = epoch * len(loader) + batch
+                    self._emit("training", epoch=epoch + 1, epochs=self.config.epochs,
+                               batch=batch, batches=len(loader), loss=loss_sum / samples,
+                               percent=100 * completed / total_batches,
+                               elapsed_seconds=now - started,
+                               eta_seconds=(now - started) * (total_batches - completed) / completed)
+                    last_update = now
+            self.training_history.append({"phase": self._phase, "epoch": epoch + 1,
+                                          "loss": loss_sum / samples, "samples": samples})
         return model
 
     @staticmethod
@@ -548,6 +577,9 @@ class WalkForwardTransformerTrainer:
         as_of: Any = None,
         feature_columns: Optional[Sequence[str]] = None,
         feature_frame: Optional[pd.DataFrame] = None,
+        fit_latest: bool = True,
+        evaluation_start: Any = None,
+        calibration_oof: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     ) -> dict[str, Any]:
         """Build features, evaluate purged folds, then fit the latest model.
 
@@ -558,6 +590,8 @@ class WalkForwardTransformerTrainer:
 
         _require_torch()
         _set_seed(self.config.seed)
+        self.training_history = []
+        self._emit("prepare")
         frame = (
             feature_frame.copy()
             if feature_frame is not None
@@ -573,11 +607,13 @@ class WalkForwardTransformerTrainer:
             "research_only": True,
             "eligible_for_promotion": False,
             "promotion_eligible": False,
+            "training_history": self.training_history,
             "training_config": {
                 "horizons": dict(self.config.feature.horizons),
                 "bar_hours": self.config.feature.bar_hours,
                 "neutral_band": self.config.feature.neutral_band,
                 "neutral_bands": dict(self.config.feature.neutral_bands),
+                "state_features": self.config.feature.state_features,
                 "sequence_length": self.config.feature.sequence_length,
                 "patch_length": self.config.patch_length,
                 "stride": self.config.stride,
@@ -621,6 +657,12 @@ class WalkForwardTransformerTrainer:
                 "calibration_for_latest_forecast": "all_historical_oof_folds",
             },
         }
+        if evaluation_start is not None:
+            base["mode"] = "offline_holdout_evaluation"
+            base["evaluation_policy"].update(
+                probability_calibration="external_development_oof_only" if calibration_oof is not None else "uncalibrated",
+                calibration_for_latest_forecast="not_fitted",
+            )
         if frame.empty:
             return {**base, "data_quality": "unavailable", "forecasts": {}, "evaluations": {}, "oof_predictions": {}}
         available_features = tuple(column for column in frame.columns if column.startswith("feature_"))
@@ -686,6 +728,28 @@ class WalkForwardTransformerTrainer:
             }
         )
         splits = walk_forward_sequence_splits(data.sample_count, min_train_samples=self.config.min_train_samples, validation_samples=self.config.validation_samples, folds=self.config.folds, purge_samples=self.config.purge_samples)
+        if evaluation_start is not None:
+            boundary = pd.Timestamp(evaluation_start)
+            if boundary.tzinfo is None:
+                boundary = boundary.tz_localize("UTC")
+            dates = pd.DatetimeIndex(data.timestamps)
+            validation_start = int(dates.searchsorted(boundary))
+            train_end = int(dates.searchsorted(boundary - pd.Timedelta(
+                hours=self.config.purge_samples * self.config.feature.bar_hours)))
+            if train_end < self.config.min_train_samples or validation_start >= data.sample_count:
+                raise ValueError("holdout requires sufficient pre-boundary training data and complete future labels")
+            splits = [{"train_start": 0, "train_end": train_end, "validation_start": validation_start,
+                       "validation_end": data.sample_count, "purge_samples": self.config.purge_samples}]
+            if fit_latest:
+                raise ValueError("holdout evaluation must use fit_latest=False")
+        fold_evaluations: dict[str, list[dict[str, Any]]] = {h: [] for h in data.horizons}
+        base["fold_evaluations"] = fold_evaluations
+        base["label_definition"] = {
+            "regression": "log(close[t+horizon] / close[t]); invalid across missing bars",
+            "classification": "-1 below -band, +1 above band, 0 including both boundaries",
+            "units": "log_return",
+            "neutral_bands": {h: self.config.feature.neutral_band_for(h) for h in data.horizons},
+        }
         evaluations: dict[str, Any] = {
             horizon: {"fold_count": 0, "samples": 0}
             for horizon in data.horizons
@@ -695,8 +759,27 @@ class WalkForwardTransformerTrainer:
         }
         calibration_logits: dict[str, list[np.ndarray]] = {horizon: [] for horizon in data.horizons}
         calibration_labels: dict[str, list[np.ndarray]] = {horizon: [] for horizon in data.horizons}
+        if calibration_oof is not None:
+            if evaluation_start is None:
+                raise ValueError("external calibration requires an explicit holdout boundary")
+            for horizon in data.horizons:
+                rows = list(calibration_oof.get(horizon, []))
+                if not rows:
+                    raise ValueError(f"missing development calibration for {horizon}")
+                dates = pd.DatetimeIndex(pd.to_datetime([r["timestamp"] for r in rows], utc=True))
+                maturity = dates + pd.Timedelta(hours=self.config.feature.horizons[horizon] * self.config.feature.bar_hours)
+                if dates.duplicated().any() or (maturity >= boundary).any():
+                    raise ValueError("calibration labels overlap the holdout boundary or contain duplicate decisions")
+                logits = np.asarray([r["direction_logits"] for r in rows], dtype=float)
+                labels = np.asarray([r["actual_direction"] + 1 for r in rows], dtype=int)
+                if logits.shape != (len(rows), 3) or not np.isfinite(logits).all() or not np.isin(labels, [0, 1, 2]).all():
+                    raise ValueError("invalid development calibration logits or labels")
+                calibration_logits[horizon].append(logits)
+                calibration_labels[horizon].append(labels)
         fold_summaries: list[dict[str, Any]] = []
         for fold_number, split in enumerate(splits):
+            self._phase = "holdout" if evaluation_start is not None else f"fold {fold_number + 1}/{len(splits)}"
+            self._emit("fold_start", fold=fold_number + 1, folds=len(splits), **split)
             train_indices = np.arange(split["train_start"], split["train_end"])
             validation_indices = np.arange(split["validation_start"], split["validation_end"])
             if not len(train_indices) or not len(validation_indices):
@@ -730,7 +813,20 @@ class WalkForwardTransformerTrainer:
                 regime_weights=regime_weights,
             )
             predictions = self._predict(model, scaled_data, validation_indices)
-            fold_summaries.append({**split, "fold": fold_number + 1, "train_samples": int(len(train_indices)), "validation_samples": int(len(validation_indices))})
+            fold_summaries.append({
+                **split, "fold": fold_number + 1,
+                "train_samples": int(len(train_indices)), "validation_samples": int(len(validation_indices)),
+                "train_start_at": str(data.timestamps[train_indices[0]]),
+                "train_end_at": str(data.timestamps[train_indices[-1]]),
+                "validation_start_at": str(data.timestamps[validation_indices[0]]),
+                "validation_end_at": str(data.timestamps[validation_indices[-1]]),
+            })
+            if "feature_state_liquidation_pair_available" in frame:
+                coverage = frame.set_index("date")["feature_state_liquidation_pair_available"]
+                fold_summaries[-1]["measured_liquidation_coverage"] = {
+                    "train": float(coverage.reindex(data.timestamps[train_indices]).mean()),
+                    "validation": float(coverage.reindex(data.timestamps[validation_indices]).mean()),
+                }
             for horizon in data.horizons:
                 actual_return = data.returns[horizon][validation_indices]
                 actual_vol = data.volatilities[horizon][validation_indices]
@@ -752,7 +848,6 @@ class WalkForwardTransformerTrainer:
                 )
                 direction = direction_logits.argmax(axis=1)
                 regime = predictions[horizon]["regime"].argmax(axis=1)
-                probabilities = _softmax(direction_logits)
                 majority_label = int(np.bincount(data.directions[horizon][train_indices], minlength=3).argmax())
                 calibration_temperature = 1.0
                 if calibration_logits[horizon]:
@@ -762,6 +857,7 @@ class WalkForwardTransformerTrainer:
                         np.concatenate(calibration_labels[horizon], axis=0),
                     )
                     calibration_temperature = fold_calibrator.temperature
+                probabilities = _softmax(direction_logits / calibration_temperature)
                 net_returns, signal_mask = _trading_metrics(
                     actual_return,
                     predicted_return,
@@ -774,6 +870,24 @@ class WalkForwardTransformerTrainer:
                 )
                 calibration_logits[horizon].append(direction_logits)
                 calibration_labels[horizon].append(actual_direction)
+                fold_confusion = np.zeros((3, 3), dtype=int)
+                np.add.at(fold_confusion, (actual_direction, direction), 1)
+                pearson, spearman = _correlation_metrics(actual_return, predicted_return)
+                fold_evaluations[horizon].append({
+                    "fold": fold_number + 1, "samples": int(len(validation_indices)),
+                    "train_direction_counts": np.bincount(data.directions[horizon][train_indices], minlength=3).tolist(),
+                    "actual_direction_counts": np.bincount(actual_direction, minlength=3).tolist(),
+                    "predicted_direction_counts": np.bincount(direction, minlength=3).tolist(),
+                    "return_mae": float(np.mean(np.abs(predicted_return - actual_return))),
+                    "zero_return_mae": float(np.mean(np.abs(actual_return))),
+                    "direction_accuracy": float(np.mean(direction == actual_direction)),
+                    "majority_direction_accuracy": float(np.mean(majority_label == actual_direction)),
+                    "direction_brier": float(np.mean((probabilities - np.eye(3)[actual_direction]) ** 2)),
+                    "pearson_ic": pearson, "spearman_ic": spearman,
+                    **_direction_summary_metrics(fold_confusion.tolist()),
+                    "trading": _summarize_trading(net_returns, signal_mask),
+                    "calibration_temperature": float(calibration_temperature),
+                })
                 current = evaluations[horizon]
                 current["fold_count"] += 1
                 current["samples"] += int(len(validation_indices))
@@ -820,9 +934,11 @@ class WalkForwardTransformerTrainer:
                         "actual_regime": regime_labels[int(actual_regime[offset])],
                         "predicted_regime": regime_labels[int(regime[offset])],
                         "direction_probabilities": [float(value) for value in probabilities[offset]],
+                        "direction_logits": [float(value) for value in direction_logits[offset]],
                     }
                     for offset, sample_index in enumerate(validation_indices)
                 )
+            self._emit("fold_complete", fold=fold_number + 1, folds=len(splits))
         for horizon, summary in evaluations.items():
             actual_returns = summary.pop("actual_returns", [])
             predicted_returns = summary.pop("predicted_returns", [])
@@ -855,6 +971,13 @@ class WalkForwardTransformerTrainer:
             summary["trading"]["calibration_temperatures"] = summary.pop(
                 "trading_calibration_temperatures", []
             )
+        if not fit_latest:
+            return {
+                **base, "data_quality": "available" if splits else "insufficient",
+                "source_sample_count": data.sample_count, "feature_count": len(feature_columns),
+                "feature_columns": list(feature_columns), "forecasts": {}, "evaluations": evaluations,
+                "oof_predictions": oof_predictions, "walk_forward": {"folds": fold_summaries},
+            }
         if data.sample_count < self.config.min_train_samples:
             return {**base, "data_quality": "insufficient", "source_sample_count": data.sample_count, "feature_count": len(feature_columns), "feature_columns": list(feature_columns), "forecasts": {}, "evaluations": evaluations, "oof_predictions": oof_predictions, "walk_forward": {"folds": fold_summaries}}
 
@@ -881,6 +1004,8 @@ class WalkForwardTransformerTrainer:
             )
             for horizon in data.horizons
         } if self.config.class_weighted_loss else None
+        self._phase = "latest"
+        self._emit("fold_start")
         self.model = self._fit_model(
             scaled_data,
             np.arange(data.sample_count),

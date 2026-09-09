@@ -35,7 +35,7 @@ from src.services.btc_transformer.trainer import (  # noqa: E402
     _trading_metrics,
 )
 
-from scripts.train_btc_transformer import build_arg_parser  # noqa: E402
+from scripts.train_btc_transformer import _merge_binance_funding, build_arg_parser  # noqa: E402
 
 
 def _bars(count: int = 180) -> pd.DataFrame:
@@ -58,6 +58,21 @@ def _bars(count: int = 180) -> pd.DataFrame:
     frame = pd.DataFrame(rows)
     frame.attrs["fetched_at"] = (start + timedelta(minutes=count * 5 + 5)).isoformat()
     return frame
+
+
+def test_binance_funding_merge_is_delayed_and_does_not_overwrite_okx(tmp_path) -> None:
+    bars = _bars(12)
+    bars["date"] = pd.date_range(bars.iloc[0]["date"], periods=len(bars), freq="1h", tz="UTC")
+    bars["funding_rate"] = 0.0001
+    funding = pd.DataFrame({"date": [bars.iloc[0]["date"], bars.iloc[8]["date"]], "fundingRate": [0.002, -0.001]})
+    path = tmp_path / "funding.csv"
+    funding.to_csv(path, index=False)
+    merged = _merge_binance_funding(bars, path)
+    assert merged.loc[0, "funding_rate_binance"] != merged.loc[1, "funding_rate_binance"]
+    assert pd.isna(merged.loc[0, "funding_rate_binance"])
+    assert merged.loc[1, "funding_rate_binance"] == pytest.approx(0.002)
+    assert merged.loc[9, "funding_rate_binance"] == pytest.approx(-0.001)
+    assert merged["funding_rate"].eq(0.0001).all()
 
 
 def test_feature_frame_filters_open_bar_and_keeps_future_targets_separate() -> None:
@@ -97,6 +112,95 @@ def test_feature_frame_does_not_manufacture_absent_optional_channels() -> None:
     assert "feature_funding_rate_missing" not in frame
     assert "feature_open_interest" not in frame
     assert "feature_open_interest_missing" not in frame
+
+
+def test_state_features_cover_multiscale_derivatives_without_forward_fill_leakage() -> None:
+    bars = _bars(220)
+    bars["open_interest"] = np.linspace(100.0, 120.0, len(bars))
+    bars.loc[100:, "open_interest"] = np.nan
+    bars["funding_rate"] = np.where(np.arange(len(bars)) % 8 == 0, 0.001, np.nan)
+    bars["liquidation_long"] = np.where(np.arange(len(bars)) % 12 == 0, 10.0, np.nan)
+    bars["liquidation_short"] = np.where(np.arange(len(bars)) % 15 == 0, 8.0, np.nan)
+    frame = build_transformer_feature_frame(
+        bars,
+        config=TransformerFeatureConfig(horizons={"1h": 1}, sequence_length=32, bar_hours=5 / 60, state_features=True),
+    )
+    assert "feature_state_realized_vol_24h" in frame
+    assert "feature_state_open_interest_coverage_24h" in frame
+    assert "feature_state_liquidation_imbalance" in frame
+    # OI snapshots expire after the configured age cap instead of being carried indefinitely.
+    assert frame.loc[150, "feature_state_open_interest_available"] == 0.0
+    assert frame.loc[150, "feature_open_interest"] == 0.0
+    assert frame.loc[150, "feature_open_interest_missing"] == 1.0
+
+
+def test_cli_exposes_state_features_and_label_sweep() -> None:
+    args = build_arg_parser().parse_args(["--state-features", "--neutral-band-multipliers", "0.5,1,2"])
+    assert args.state_features is True
+    assert args.neutral_band_multipliers == [0.5, 1.0, 2.0]
+
+
+def test_state_features_are_prefix_invariant_and_do_not_repeat_liquidations():
+    bars = _bars(250)
+    bars["date"] = pd.date_range("2025-01-01", periods=250, freq="1h", tz="UTC")
+    bars.attrs.clear()
+    bars["oi"] = np.arange(250) + 1000.0
+    bars["funding_rate"] = np.sin(np.arange(250)) * 0.001
+    bars["liquidation_long"] = 0.0
+    bars["liquidation_short"] = 0.0
+    bars.loc[190, "liquidation_long"] = 100.0
+    bars.loc[191, ["liquidation_long", "liquidation_short"]] = np.nan
+    cfg = TransformerFeatureConfig(horizons={"h": 1}, bar_hours=1, state_features=True)
+    full = build_transformer_feature_frame(bars, config=cfg)
+    prefix = build_transformer_feature_frame(bars.iloc[:210], config=cfg)
+    columns = [c for c in full if c.startswith("feature_state_")]
+    pd.testing.assert_frame_equal(full.loc[:209, columns], prefix[columns])
+    assert full.loc[191, "feature_state_liquidation_long_available"] == 0
+    assert full.loc[191, "feature_liquidation_long"] == 0
+    assert full.loc[191, "feature_state_liquidation_long_sum_log1p_4h"] == 0
+    assert full.loc[200, "feature_state_liquidation_long_sum_log1p_4h"] == 0
+    assert full.loc[200, "feature_state_open_interest_change_4h"] == pytest.approx(1200 / 1196 - 1)
+
+
+def test_relabel_preserves_regression_and_inclusive_neutral_boundaries():
+    from src.services.btc_transformer.features import relabel_transformer_frame
+    frame = pd.DataFrame({"target_return_h": [-0.02, -0.01, 0.0, 0.01, 0.02, np.nan],
+                          "target_volatility_h": [0.001] * 6})
+    cfg = TransformerFeatureConfig(horizons={"h": 1}, neutral_band=0.01, neutral_bands={})
+    narrow = relabel_transformer_frame(frame, cfg)
+    wide = relabel_transformer_frame(frame, TransformerFeatureConfig(horizons={"h": 1}, neutral_band=0.02))
+    pd.testing.assert_series_equal(narrow.target_return_h, wide.target_return_h)
+    assert narrow.target_direction_h.iloc[:5].tolist() == [-1, 0, 0, 0, 1]
+    assert wide.target_direction_h.iloc[:5].tolist() == [0, 0, 0, 0, 0]
+    assert pd.isna(narrow.target_direction_h.iloc[-1])
+
+
+def test_dense_requested_folds_never_overlap_or_calibrate_on_unrealized_labels():
+    splits = walk_forward_sequence_splits(200, min_train_samples=50, validation_samples=40,
+                                         folds=12, purge_samples=24)
+    assert len(splits) == 2
+    assert splits[-1]["validation_end"] == 200
+    for previous, current in zip(splits, splits[1:]):
+        assert previous["validation_end"] + 24 <= current["validation_start"]
+
+
+def test_label_sweep_runs_real_models_on_same_windows():
+    from src.services.btc_transformer.research import run_label_sweep
+    bars = _bars(290)
+    cfg = TransformerTrainingConfig(
+        feature=TransformerFeatureConfig(horizons={"h": 1}, neutral_band=0.001, sequence_length=8),
+        epochs=1, folds=2, min_train_samples=24, validation_samples=8, purge_samples=2,
+        d_model=8, n_heads=2, layers=1, patch_length=8, stride=8,
+    )
+    result = run_label_sweep(bars, config=cfg, multipliers=[0.5, 2])
+    first, second = result["runs"]
+    assert first["walk_forward"] == second["walk_forward"]
+    assert first["forecasts"] == second["forecasts"] == {}
+    assert len(first["fold_evaluations"]["h"]) == 2
+    left, right = first["oof_predictions"]["h"], second["oof_predictions"]["h"]
+    assert [r["actual_return"] for r in left] == [r["actual_return"] for r in right]
+    assert [r["actual_direction"] for r in left] != [r["actual_direction"] for r in right]
+    assert len({r["timestamp"] for r in left}) == 16
 
 
 def test_research_artifact_saves_oof_as_per_sample_jsonl(tmp_path) -> None:

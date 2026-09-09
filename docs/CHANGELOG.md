@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 > For user-friendly release highlights, see the [GitHub Releases](https://github.com/ZhuLinsen/daily_stock_analysis/releases) page.
 
 ## [Unreleased]
+- [改进] BTC Transformer 增加多尺度状态特征（实现/下行波动、OI、资金费率、清算覆盖与年龄），并提供固定协议的多组中性带 walk-forward 对照；评估阶段不拟合最新模型。
+- [改进] BTC Transformer 训练脚本支持将 Binance 永续资金费率 CSV 按可用时间合并到 OKX 小时 K 线，保留独立来源字段并避免覆盖 OKX 数据。
 - [修复] BTC Transformer 在原始时间轴上构造连续窗口，跨缺口标签和最新不完整窗口不再生成预测，消融研究保留共同无效时点；价格回填在事务内保留重叠 K 线已有资金费率和完整标记。
 - [修复] BTC 急跌反弹护栏不再覆盖下跌延续空单或无关等待计划，小时线报告主趋势与小时线技术上下文使用一致的闭合 K 线窗口。
 - [改进] BTC 波动监控通过有界最新事件队列交给独立分析任务，生成报告不再阻塞采样；发布前复核新鲜行情、小时线时效、事件有效期及失效/禁止追价边界，失败时暂停日内计划并关闭旧的可执行信号。

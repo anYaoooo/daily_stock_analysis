@@ -1,0 +1,28 @@
+{
+  "source": "Binance BTCUSDT perpetual",
+  "api": "https://fapi.binance.com/fapi/v1/fundingRate",
+  "input_start": "2020-02-01 00:00:00+00:00",
+  "input_end": "2026-09-09 03:00:00+00:00",
+  "events": 7237,
+  "event_start": "2020-02-01 00:00:00+00:00",
+  "event_end": "2026-09-09 00:00:00.005000+00:00",
+  "expected_interval_hours": 8,
+  "interval_hours": {
+    "count": 7236.0,
+    "mean": 8.000000000191942,
+    "std": 1.7333316737366199e-06,
+    "min": 7.9999875000000005,
+    "25%": 7.999999722222222,
+    "50%": 8.0,
+    "75%": 8.000000277777778,
+    "max": 8.000013055555556
+  },
+  "note": "Separate source; do not merge with OKX funding/OI/taker fields without an explicit cross-venue protocol.",
+  "strict_merge": {
+    "availability_lag_hours": 1,
+    "backward_tolerance_hours": 9,
+    "matched_okx_hourly_bars": 34590,
+    "unmatched_okx_hourly_bars": 23301,
+    "note": "Computed by train_btc_transformer merge policy; unmatched rows remain NaN."
+  }
+}

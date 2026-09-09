@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Optional, Sequence
@@ -23,11 +24,61 @@ from src.services.btc_transformer import (  # noqa: E402
     WalkForwardTransformerTrainer,
     run_research_experiment,
 )
+from src.services.btc_transformer.research import run_holdout_research, run_label_sweep  # noqa: E402
+from src.services.btc_transformer.liquidations import merge_measured_liquidations  # noqa: E402
 
 
 DEFAULT_INPUT = Path("data/btc_okx_perpetual_1h_training.csv")
 DEFAULT_HOURLY_HORIZONS = {"1h": 1, "4h": 4, "24h": 24}
 DEFAULT_NEUTRAL_BANDS_BPS = {name: value * 10000.0 for name, value in DEFAULT_NEUTRAL_BANDS.items()}
+
+
+def _display_progress(event: dict) -> None:
+    kind = event["event"]
+    if kind == "training":
+        message = (f"seed={event['seed']} {event['phase']} "
+                   f"epoch {event['epoch']}/{event['epochs']} batch {event['batch']}/{event['batches']} "
+                   f"{event['percent']:.1f}% loss={event['loss']:.6f} "
+                   f"elapsed={event['elapsed_seconds']:.0f}s ETA={event['eta_seconds']:.0f}s")
+    else:
+        message = " ".join(f"{key}={value}" for key, value in event.items())
+    print(f"[训练] {message}", file=sys.stderr, flush=True)
+
+
+def _merge_binance_funding(bars: pd.DataFrame, funding_path: Path) -> pd.DataFrame:
+    """Add Binance funding without overwriting any OKX-derived fields."""
+    if "date" not in bars.columns:
+        raise ValueError("OKX bars must include date for Binance funding alignment")
+    funding = pd.read_csv(funding_path)
+    timestamp = next((c for c in ("date", "fundingTime", "timestamp") if c in funding.columns), None)
+    rate = next((c for c in ("fundingRate", "funding_rate") if c in funding.columns), None)
+    if timestamp is None or rate is None:
+        raise ValueError("funding CSV must include date/fundingTime and fundingRate/funding_rate")
+    funding = funding[[timestamp, rate]].copy()
+    funding["event_time"] = pd.to_datetime(funding[timestamp], utc=True, errors="coerce")
+    funding["funding_rate_binance"] = pd.to_numeric(funding[rate], errors="coerce")
+    funding = funding.dropna(subset=["event_time", "funding_rate_binance"]).sort_values("event_time")
+    if funding.empty:
+        raise ValueError("funding CSV contains no valid events")
+    # Funding is treated as available one closed hourly bar after its event.
+    funding["available_at"] = funding["event_time"] + pd.Timedelta(hours=1)
+    result = bars.copy()
+    result["date"] = pd.to_datetime(result["date"], utc=True, errors="coerce")
+    if result["date"].isna().any():
+        raise ValueError("OKX bars contain invalid timestamps")
+    result = result.sort_values("date").reset_index(drop=True)
+    result = pd.merge_asof(
+        result,
+        funding[["available_at", "funding_rate_binance"]].drop_duplicates("available_at"),
+        left_on="date",
+        right_on="available_at",
+        direction="backward",
+        tolerance=pd.Timedelta(hours=9),
+    ).drop(columns=["available_at"])
+    result.attrs.update(bars.attrs)
+    result.attrs["binance_funding_source"] = str(funding_path)
+    result.attrs["binance_funding_available_lag_hours"] = 1
+    return result
 
 
 def _parse_horizons(value: str) -> dict[str, int]:
@@ -66,6 +117,16 @@ def _parse_seeds(value: str) -> list[int]:
     return list(dict.fromkeys(seeds))
 
 
+def _parse_band_multipliers(value: str) -> list[float]:
+    try:
+        values = list(dict.fromkeys(float(item.strip()) for item in value.split(",")))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("中性带倍数应为逗号分隔的正数，例如 0.5,1,2") from exc
+    if len(values) < 2 or not all(math.isfinite(v) and v > 0 for v in values):
+        raise argparse.ArgumentTypeError("至少需要两个不同的有限正数倍数")
+    return values
+
+
 def _parse_ablation_features(value: str) -> list[str]:
     return list(dict.fromkeys(item.strip() for item in str(value or "").split(",") if item.strip()))
 
@@ -73,6 +134,12 @@ def _parse_ablation_features(value: str) -> list[str]:
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="离线训练 BTC PatchTST/iTransformer 多任务研究模型。")
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="OHLCV CSV 路径。")
+    parser.add_argument("--funding-csv", type=Path, help="可选 Binance 永续资金费率事件 CSV；按事件时间+1小时向后合并，不覆盖 OKX 字段。")
+    parser.add_argument("--liquidation-csv", type=Path, help="实测清算区间 CSV：date,available_at,liquidation_long,liquidation_short,complete,source,symbol,unit；unit=quote_notional，date 是区间开始。使用前一根区间，迟于决策 bar 收盘发布的数据标记缺失。")
+    parser.add_argument("--liquidation-symbol", help="清算 CSV 必须匹配的训练标的完整代码；用于阻止其他标的数据混入。")
+    parser.add_argument("--holdout-start", help="正式研究的独立留出集 UTC 起点（预先确定）；至少 20 epochs、5 seeds、2 开发折，必须提供清算 CSV 并启用状态特征。只在开发折选中性带，选定后评估留出集。")
+    parser.add_argument("--min-liquidation-coverage", type=float, default=0.9, help="正式研究要求开发段、留出段实测清算覆盖率均达到此值，默认 0.9。")
+    parser.add_argument("--progress", action=argparse.BooleanOptionalAction, default=True, help="向 stderr 展示候选/seed/折/epoch/loss/本次拟合 ETA；--no-progress 可关闭。")
     parser.add_argument("--output", type=Path, help="可选 JSON 输出路径。")
     parser.add_argument("--architecture", choices=("patchtst", "itransformer", "fusion"), default="patchtst")
     parser.add_argument("--horizons", type=_parse_horizons, default=dict(DEFAULT_HOURLY_HORIZONS), help="例如小时线 1h:1,4h:4,24h:24；5 分钟线可用 15m:3,1h:12,4h:48。")
@@ -90,6 +157,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--purge-samples", type=int, default=48)
     parser.add_argument("--folds", type=int, default=12)
     parser.add_argument("--bar-hours", type=float, default=1.0, help="每根 K 线覆盖小时数，5m 数据为 0.0833333。")
+    parser.add_argument("--state-features", action="store_true", help="加入 1/4/24/168 小时波动、OI、资金费率与清算状态特征。")
+    parser.add_argument("--neutral-band-multipliers", type=_parse_band_multipliers, help="多组中性带对照，例如 0.5,1,2；固定模型与交易阈值，至少两折，不拟合最新模型。")
     parser.add_argument("--neutral-band-bps", type=float, default=35.0, help="方向标签的中性区间（基点），区间内不产生多空标签。")
     parser.add_argument(
         "--neutral-band-bps-by-horizon",
@@ -129,11 +198,30 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     try:
+        if args.holdout_start and (args.research or args.ablation_features):
+            raise ValueError("--holdout-start 请勿与 --research/--ablation-features 同用")
+        if args.holdout_start and (args.epochs < 20 or args.folds < 2 or not args.state_features or not args.liquidation_csv):
+            raise ValueError("正式研究要求 --epochs >=20、--folds >=2、--state-features、--liquidation-csv")
+        if args.research and args.neutral_band_multipliers and not args.holdout_start:
+            raise ValueError("--research 与 --neutral-band-multipliers 请分别运行")
+        progress = _display_progress if args.progress else None
         bars = pd.read_csv(args.input)
+        if args.funding_csv:
+            bars = _merge_binance_funding(bars, args.funding_csv)
+        if args.liquidation_csv:
+            if not args.state_features:
+                raise ValueError("--liquidation-csv 需要 --state-features，防止旧特征逻辑前向填充清算事件")
+            if not args.liquidation_symbol:
+                raise ValueError("--liquidation-csv 需要 --liquidation-symbol 明确训练标的")
+            bars = merge_measured_liquidations(bars, args.liquidation_csv, bar_hours=args.bar_hours,
+                                              expected_symbol=args.liquidation_symbol)
+            if progress:
+                progress({"event": "liquidations_loaded", **bars.attrs["measured_liquidations"]})
         feature_config = TransformerFeatureConfig(
             horizons=args.horizons,
             sequence_length=args.sequence_length,
             bar_hours=args.bar_hours,
+            state_features=args.state_features,
             neutral_band=max(0.0, args.neutral_band_bps) / 10000.0,
             neutral_bands={name: value / 10000.0 for name, value in args.neutral_band_bps_by_horizon.items()}
             if args.neutral_band_bps_by_horizon
@@ -168,16 +256,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             direction_loss_weight=args.direction_loss_weight,
             regime_loss_weight=args.regime_loss_weight,
         )
-        if args.research:
+        if args.holdout_start:
+            result = run_holdout_research(
+                bars, config=config, holdout_start=args.holdout_start,
+                multipliers=args.neutral_band_multipliers or (0.5, 1.0, 2.0), seeds=args.seeds,
+                min_liquidation_coverage=args.min_liquidation_coverage, progress=progress,
+            )
+        elif args.neutral_band_multipliers:
+            result = run_label_sweep(bars, config=config, multipliers=args.neutral_band_multipliers, progress=progress)
+        elif args.research:
             result = run_research_experiment(
                 bars,
                 config=config,
                 architectures=(args.architecture,),
                 seeds=args.seeds,
                 ablation_features=args.ablation_features,
+                progress=progress,
             )
         else:
-            result = WalkForwardTransformerTrainer(config).build(bars)
+            result = WalkForwardTransformerTrainer(config, progress=progress).build(bars)
         payload = json.dumps(result, ensure_ascii=False, indent=2)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
