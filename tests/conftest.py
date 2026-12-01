@@ -62,7 +62,6 @@ LEGACY_STOCK_TEST_FILES = frozenset(
         "test_stock_code_utils.py",
         "test_stock_index_loader.py",
         "test_stock_index_remote_service.py",
-        "test_stock_quote_news_api.py",
         "test_stock_watchlist_api.py",
         "test_stooq_fallback.py",
         "test_tencent_fetcher.py",

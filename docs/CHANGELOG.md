@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 > For user-friendly release highlights, see the [GitHub Releases](https://github.com/ZhuLinsen/daily_stock_analysis/releases) page.
 
 ## [Unreleased]
+- [修复] BTC 定时小时报告过滤已过期或越过追价线的旧事件，区间边缘门槛仅应用于反转计划，延续计划按各自的关键位和收盘条件确认。
+- [改进] BTC 震荡或高波动时缩短日内计划有效期，用小时 ATR 限制追价，并在报告和推送中展示发布复核价。
+- [改进] BTC 手机推送压缩为计划状态、关键点位和简短触发条件，观望计划使用观察位与失效位标签。
+- [改进] BTC 最新资讯按需获取公开 RSS 新闻，RSS 无近期结果时尝试网页搜索，移除 ChromaDB 运行时依赖。
+- [修复] BTC 分析结果与确定性日线基线方向冲突时自动降为低置信度，并记录冲突原因
+- [改进] BTC 方向快照增加技术证据一致性统计，价格结构、EMA、动量和价格行为发生冲突时自动降低置信度
+- [改进] BTC 分析结果增加确定性方向置信度护栏，方向分数不足、闭合 K 线不足或小时线确认不足时自动降低模型置信度并记录降级原因
+- [改进] BTC 波动监控在首次确认波动事件时立即触发小时级重新评估，减少快速行情中计划滞后
+- [修复] BTC 波动事件分析失败时保存观望记录。正常计划区分参考价与模拟成交价，回测按滑点后的价格执行禁止追价约束。
 - [改进] BTC Transformer 增加多尺度状态特征（实现/下行波动、OI、资金费率、清算覆盖与年龄），并提供固定协议的多组中性带 walk-forward 对照；评估阶段不拟合最新模型。
 - [改进] BTC Transformer 训练脚本支持将 Binance 永续资金费率 CSV 按可用时间合并到 OKX 小时 K 线，保留独立来源字段并避免覆盖 OKX 数据。
 - [修复] BTC Transformer 在原始时间轴上构造连续窗口，跨缺口标签和最新不完整窗口不再生成预测，消融研究保留共同无效时点；价格回填在事务内保留重叠 K 线已有资金费率和完整标记。

@@ -154,9 +154,11 @@ Go to your forked repo → `Settings` → `Secrets and variables` → `Actions` 
 | `MINIMAX_API_KEYS` | [MiniMax](https://platform.minimax.io/) Coding Plan Web Search (structured search results) | Optional |
 | `SEARXNG_BASE_URLS` | SearXNG self-hosted instances (quota-free fallback, enable format: json in settings.yml); when empty the app auto-discovers public instances | Optional |
 | `SEARXNG_PUBLIC_INSTANCES_ENABLED` | Auto-discover public SearXNG instances from `searx.space` when `SEARXNG_BASE_URLS` is empty (default `true`) | Optional |
-| BTC CryptoPanic + ChromaDB | BTC latest news is fetched from CryptoPanic into ChromaDB; when fetching fails, the app reads ChromaDB cache only and no longer uses the old search/RSS latest-news source | Automatic |
+| BTC online news | Fetches recent BTC articles from public RSS feeds and tries enabled web search providers when RSS has no usable results. Reports use articles saved during analysis and fetch online when no linked articles exist | Automatic |
 | `TUSHARE_TOKEN` | [Tushare Pro](https://tushare.pro/weborder/#/login?reg=834638) Token | Optional |
 | `TICKFLOW_API_KEY` | [TickFlow](https://tickflow.org) API key for CN market review index enhancement; market breadth also uses TickFlow when the plan supports universe queries | Optional |
+
+BTC push notifications show daily long and short levels or the hourly intraday levels. Each plan includes its status, key prices, and a short trigger or reason for waiting. Full reports are available in the Web UI, Feishu documents, or local files.
 
 #### ✅ Minimum Configuration Example
 
@@ -303,11 +305,6 @@ For the notification baseline, diagnostics, and deployment notes, see [Notificat
 | `SEARXNG_PUBLIC_INSTANCES_ENABLED` | Auto-discover public SearXNG instances from `searx.space` when `SEARXNG_BASE_URLS` is empty (default `true`) | Optional |
 | `NEWS_STRATEGY_PROFILE` | News window profile: `ultra_short`(1 day) / `short`(3 days) / `medium`(7 days) / `long`(30 days); effective window is capped by `NEWS_MAX_AGE_DAYS` | Default `short` |
 | `NEWS_MAX_AGE_DAYS` | Maximum news age in days for strict latest-news filtering | Default `3` |
-| `CRYPTOPANIC_CHROMA_PATH` | ChromaDB directory used to write/read BTC CryptoPanic news; empty uses the local Hermes historical directory by default | Optional |
-| `CRYPTOPANIC_CHROMA_COLLECTION` | ChromaDB collection name for BTC news | Default `cryptopanic_news` |
-| `CRYPTOPANIC_OPENCLI_PATH` | Deprecated: BTC news runtime no longer fetches through OpenCLI and only reads the ChromaDB cache | Optional |
-| `CRYPTOPANIC_REFRESH_INTERVAL_SECONDS` | Deprecated: BTC news runtime no longer triggers fetch throttling and only reads the ChromaDB cache | Default `900` |
-| `CRYPTOPANIC_MAX_AGE_HOURS` | Maximum usable age for cached ChromaDB news | Default `24` |
 
 > Behavior note: Search and social sentiment are optional enhancement services. If either service fails to initialize, the system logs a warning and degrades gracefully by skipping that stage without blocking the core analysis flow.
 

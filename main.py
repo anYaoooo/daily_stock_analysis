@@ -52,7 +52,7 @@ import time
 import uuid
 from datetime import date, datetime, timezone, timedelta
 
-from src.core.btc_only import canonical_btc_code
+from src.core.btc_only import canonical_btc_code, is_supported_btc_code
 from src.webui_frontend import prepare_webui_frontend_assets
 from src.config import get_config, Config
 from src.logging_config import setup_logging
@@ -191,7 +191,7 @@ def _format_btc_volatility_alert(stats: Dict[str, Any]) -> str:
             f"- 状态：{next_action}，不是泛泛观望",
             f"- {entry_label}：{entry_price} USDT",
             f"- {invalidation_label}：{invalidation_price} USDT",
-            "- 完整小时线交易计划将在连续确认后推送。",
+            "- 连续确认后推送小时线关键点位。",
         ]
     )
 
@@ -1002,7 +1002,9 @@ def run_full_analysis(
             parts = []
             if market_report:
                 parts.append(f"# 📈 大盘复盘\n\n{market_report}")
-            if results:
+            if len(results) == 1 and is_supported_btc_code(getattr(results[0], "code", "")):
+                parts.append(pipeline.notifier.generate_btc_push(results[0]))
+            elif results:
                 dashboard_content = pipeline.notifier.generate_aggregate_report(
                     results,
                     getattr(config, 'report_type', 'simple'),
@@ -1591,7 +1593,22 @@ def main() -> int:
                     # state-machine event that needs an immediate hourly analysis.
                     # Keep ``triggered=0`` so execution metrics do not count it as
                     # a filled/confirmed entry signal.
-                    if not stats.get("triggered") and stats.get("trigger_reason") != "liquidity_sweep":
+                    event_reason = stats.get("trigger_reason") or stats.get("reason")
+                    analyze_on_event = bool(
+                        getattr(runtime_config, "btc_volatility_monitor_analyze_on_event", True)
+                    )
+                    # Re-evaluate at the first confirmed volatility event,
+                    # before entry confirmation, so fast moves receive a
+                    # current conditional plan instead of waiting for the
+                    # move to finish.
+                    if (
+                        not stats.get("triggered")
+                        and not (
+                            analyze_on_event
+                            and stats.get("event_detected")
+                            and event_reason in {"volatility_spike", "liquidity_sweep"}
+                        )
+                    ):
                         if stats.get("suppressed"):
                             logger.info(
                                 "[BTCVolatility] 触发被冷却抑制: change=%s%% threshold=%s%%",
@@ -1599,7 +1616,7 @@ def main() -> int:
                                 stats.get("threshold_pct"),
                             )
                         return
-                    trigger_reason = stats.get("trigger_reason") or stats.get("reason") or "entry_signal"
+                    trigger_reason = event_reason or "entry_signal"
                     trigger_context = {
                         "trigger_source": "btc_volatility",
                         "trigger_reason": trigger_reason,

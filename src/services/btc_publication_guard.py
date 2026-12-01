@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import math
 
+from src.core.crypto_backtest_engine import CryptoBacktestEngine
 from src.report_language import localize_operation_advice, normalize_report_language
 
 
@@ -26,7 +27,9 @@ def _mapping(value):
     return value if isinstance(value, dict) else {}
 
 
-def apply_btc_publication_guard(result, *, context, quote, now, max_quote_age_seconds, max_event_age_seconds):
+def apply_btc_publication_guard(
+    result, *, context, quote, now, max_quote_age_seconds, max_event_age_seconds, slippage_bps=0.0,
+):
     dashboard = _mapping(result.dashboard)
     battle = _mapping(dashboard.get("battle_plan"))
     plan = battle.get("intraday_plan")
@@ -63,18 +66,22 @@ def apply_btc_publication_guard(result, *, context, quote, now, max_quote_age_se
     control = _mapping(plan.get("selloff_rebound_control") or plan.get("right_side_control"))
     no_chase = _number(control.get("no_chase_price")) or no_chase
     if not reason and price is not None and direction in {"long", "short"}:
+        entry = _mapping(_mapping(plan.get("execution_contract")).get("entry"))
+        limits = [value for value in (no_chase, _number(entry.get("no_chase_price"))) if value is not None]
+        if limits:
+            no_chase = min(limits) if direction == "long" else max(limits)
         stops = [value for value in (stop, invalidation) if value is not None]
         if any(price <= value if direction == "long" else price >= value for value in stops):
             reason = "invalidation_crossed"
         elif target and (price >= target if direction == "long" else price <= target):
             reason = "target_already_reached"
-        elif no_chase and (price > no_chase if direction == "long" else price < no_chase):
+        elif CryptoBacktestEngine.entry_beyond_no_chase_price(direction, price, no_chase, slippage_bps):
             reason = "no_chase_crossed"
     check = {
         "version": "btc-publication-v1", "checked_at": now.isoformat(),
         "quote_timestamp": quote_at.isoformat() if quote_at else None,
         "quote_age_seconds": quote_age, "price": price,
-        "status": "blocked" if reason else "passed", "reason": reason,
+        "status": "blocked" if reason else "passed", "reason": reason, "no_chase_price": no_chase,
         "original_direction": direction,
     }
     context["publication_check"] = check
@@ -88,10 +95,13 @@ def apply_btc_publication_guard(result, *, context, quote, now, max_quote_age_se
         "event_expired": "触发事件已过期或缺少时间戳",
         "invalidation_crossed": "最新价格已触及计划止损或事件失效价",
         "target_already_reached": "最新价格已到达原目标，机会已错过",
-        "no_chase_crossed": "最新价格已越过禁止追价线",
+        "no_chase_crossed": "计入滑点后已越过禁止追价线",
     }
+    description = descriptions[reason]
+    if reason == "no_chase_crossed":
+        description += f"（复核价 {price:,.2f}，追价边界 {no_chase:,.2f} USDT）"
     note = (
-        f"发布前复核：{descriptions[reason]}；本轮日内计划暂停执行，等待重新评估。"
+        f"发布前复核：{description}；本轮日内计划暂停执行，等待重新评估。"
         if language == "zh" else f"Publication check failed ({reason}); wait for a fresh intraday assessment."
     )
     plan.update(enabled=False, direction="wait", no_trade_reason=note, reason=note,
@@ -100,7 +110,7 @@ def apply_btc_publication_guard(result, *, context, quote, now, max_quote_age_se
     ladder = plan.get("execution_ladder")
     if isinstance(ladder, dict):
         ladder["current_action"] = "wait"
-        for key in ("trial_entry", "confirmation_add"):
+        for key in ("trial_entry", "confirmation_add", "retest_add"):
             if isinstance(ladder.get(key), dict):
                 ladder[key]["enabled"] = False
     result.operation_advice = localize_operation_advice("观望", language)

@@ -5,6 +5,8 @@ Unit tests for strict news freshness filtering and strategy window logic (Issue 
 
 import sys
 import unittest
+
+import requests
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -17,7 +19,6 @@ if "newspaper" not in sys.modules:
     sys.modules["newspaper"] = mock_np
 
 from src.search_service import SearchResponse, SearchResult, SearchService
-from src.services.cryptopanic_news_service import CryptoPanicNewsItem, CryptoPanicNewsResult
 from src.services.run_diagnostics import (
     activate_run_diagnostic_context,
     current_diagnostic_snapshot,
@@ -49,29 +50,6 @@ def _response(results) -> SearchResponse:
         provider="Mock",
         success=True,
     )
-
-
-def _cryptopanic_service(
-    title: str = "Bitcoin BTC ETF demand lifts crypto market",
-    *,
-    provider: str = "CryptoPanic",
-    cache_used: bool = False,
-) -> MagicMock:
-    item = CryptoPanicNewsItem(
-        title=title,
-        source="cryptopanic.com",
-        time_ago="13min",
-        coins=("BTC",),
-        fetch_time=datetime.now().isoformat(timespec="seconds"),
-    )
-    service = MagicMock()
-    service.get_latest_news.return_value = CryptoPanicNewsResult(
-        items=[item],
-        provider=provider,
-        fetched=not cache_used,
-        cache_used=cache_used,
-    )
-    return service
 
 
 class SearchNewsFreshnessTestCase(unittest.TestCase):
@@ -446,31 +424,33 @@ class SearchNewsFreshnessTestCase(unittest.TestCase):
         p1.search.assert_called_once()
         p2.search.assert_not_called()
 
-    def test_search_stock_news_uses_crypto_query_for_bitcoin(self) -> None:
-        """BTC should use CryptoPanic instead of generic stock search providers."""
-        cryptopanic = _cryptopanic_service(
-            "Bitcoin ETF inflows lift BTC market sentiment"
-        )
-        service = SearchService(
-            bocha_keys=["dummy_key"],
-            searxng_public_instances_enabled=False,
-            news_max_age_days=3,
-            news_strategy_profile="short",
-            cryptopanic_news_service=cryptopanic,
-        )
-        provider = SimpleNamespace(
-            is_available=True,
-            name="CryptoProvider",
-            search=MagicMock(return_value=_response([])),
-        )
-        service._providers = [provider]
+    def test_online_btc_rss_filters_stale_unrelated_and_duplicate_news(self) -> None:
+        service = SearchService(searxng_public_instances_enabled=False, news_max_age_days=3)
+        service.CRYPTO_RSS_FEEDS = (("CoinDesk", "https://example.com/rss"), ("Offline", "https://offline.test/rss"))
+        today = datetime.now().date().isoformat()
+        xml = f"""<rss><channel>
+          <item><title>Bitcoin archived report</title><link>https://example.com/archive</link><pubDate>2001-01-01</pubDate></item>
+          <item><title>Ethereum report</title><link>https://example.com/eth</link><pubDate>{today}</pubDate></item>
+          <item><title>Bitcoin ETF inflows rise</title><link>https://example.com/btc</link><pubDate>{today}</pubDate></item>
+          <item><title>Bitcoin ETF inflows rise</title><link>https://example.com/btc?ref=feed</link><pubDate>{today}</pubDate></item>
+        </channel></rss>""".encode()
 
-        resp = service.search_stock_news("BTC", "Bitcoin", max_results=1)
+        def fetch(url, **kwargs):
+            if "offline.test" in url:
+                raise requests.Timeout()
+            return SimpleNamespace(content=xml, raise_for_status=MagicMock())
 
-        self.assertEqual(resp.results[0].title, "Bitcoin ETF inflows lift BTC market sentiment")
-        self.assertEqual(resp.provider, "CryptoPanic")
-        provider.search.assert_not_called()
-        cryptopanic.get_latest_news.assert_called_once_with(coin="BTC", limit=1)
+        with patch("src.search_service.requests.get", side_effect=fetch) as get:
+            intel = service.search_comprehensive_intel("BTC", "Bitcoin", max_searches=1)
+            repeated = service.search_stock_news("BTC", "Bitcoin", max_results=3)
+
+        response = intel["latest_news"]
+        self.assertTrue(response.success)
+        self.assertEqual(response.provider, "CryptoRSS")
+        self.assertEqual([item.url for item in response.results], ["https://example.com/btc"])
+        self.assertEqual(response.results[0].published_date, today)
+        self.assertEqual(repeated.results, response.results)
+        self.assertEqual(get.call_count, 2)
 
     def test_bitcoin_news_is_direct_relevance_without_stock_company_terms(self) -> None:
         """Bitcoin identity terms should survive the stock-news relevance gate."""
@@ -494,7 +474,6 @@ class SearchNewsFreshnessTestCase(unittest.TestCase):
             searxng_public_instances_enabled=False,
             news_max_age_days=3,
             news_strategy_profile="short",
-            cryptopanic_news_service=_cryptopanic_service(),
         )
         service._providers[0].search = MagicMock(
             return_value=SearchResponse(
@@ -507,7 +486,7 @@ class SearchNewsFreshnessTestCase(unittest.TestCase):
 
         with patch("src.search_service.time.sleep"), patch(
             "src.search_service.requests.get",
-            return_value=SimpleNamespace(status_code=404, text=""),
+            side_effect=requests.ConnectionError(),
         ):
             service.search_comprehensive_intel(
                 stock_code="BTC",
@@ -533,161 +512,20 @@ class SearchNewsFreshnessTestCase(unittest.TestCase):
         ):
             self.assertIn(term, combined)
 
-    def test_cryptopanic_fills_bitcoin_intel_latest_news(self) -> None:
-        """BTC intel should use CryptoPanic for latest news."""
-        cryptopanic = _cryptopanic_service("Bitcoin rallies as BTC ETF flows improve")
-        service = SearchService(
-            bocha_keys=["dummy_key"],
-            searxng_public_instances_enabled=False,
-            news_max_age_days=3,
-            news_strategy_profile="short",
-            cryptopanic_news_service=cryptopanic,
-        )
-        service._providers[0].search = MagicMock(
-            return_value=SearchResponse(
-                query="empty",
-                results=[],
-                provider="Mock",
-                success=False,
-                error_message="provider unavailable",
-            )
-        )
+    def test_btc_rss_failure_falls_back_to_web_search(self) -> None:
+        service = SearchService(bocha_keys=["dummy_key"], searxng_public_instances_enabled=False)
+        fresh = datetime.now().date().isoformat()
+        service._providers[0].search = MagicMock(return_value=_response([
+            _result("Bitcoin BTC ETF demand lifts crypto market", fresh),
+        ]))
 
-        with patch("src.search_service.time.sleep"), patch(
-            "src.search_service.requests.get",
-            side_effect=AssertionError("BTC latest news must not use RSS"),
-        ) as mock_get:
-            intel = service.search_comprehensive_intel(
-                stock_code="BTC",
-                stock_name="Bitcoin",
-                max_searches=1,
-            )
+        with patch("src.search_service.requests.get", side_effect=requests.ConnectionError()):
+            response = service.search_stock_news("BTC", "Bitcoin", max_results=1)
 
-        self.assertEqual(intel["latest_news"].provider, "CryptoPanic")
-        self.assertEqual(
-            [item.title for item in intel["latest_news"].results],
-            ["Bitcoin rallies as BTC ETF flows improve"],
-        )
-        mock_get.assert_not_called()
-
-    def test_search_stock_news_uses_cryptopanic_chroma_when_fetch_fails(self) -> None:
-        """BTC stock-news search should read ChromaDB cache when CryptoPanic fetch fails."""
-        cryptopanic = _cryptopanic_service(cache_used=True, provider="CryptoPanicChroma")
-        service = SearchService(
-            bocha_keys=["dummy_key"],
-            searxng_public_instances_enabled=False,
-            news_max_age_days=3,
-            news_strategy_profile="short",
-            cryptopanic_news_service=cryptopanic,
-        )
-        service._providers[0].search = MagicMock(
-            return_value=SearchResponse(
-                query="empty",
-                results=[],
-                provider="Mock",
-                success=True,
-            )
-        )
-
-        with patch(
-            "src.search_service.requests.get",
-            side_effect=AssertionError("BTC latest news must not use RSS"),
-        ) as mock_get:
-            resp = service.search_stock_news("BTC", "Bitcoin", max_results=1)
-
-        self.assertEqual(resp.provider, "CryptoPanicChroma")
-        self.assertEqual(
-            [item.title for item in resp.results],
-            ["Bitcoin BTC ETF demand lifts crypto market"],
-        )
-        mock_get.assert_not_called()
-        service._providers[0].search.assert_not_called()
-
-    def test_cryptopanic_fills_empty_latest_news_even_when_other_intel_exists(self) -> None:
-        """BTC latest_news should come from CryptoPanic while other dimensions can use search."""
-        fresh = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        cryptopanic = _cryptopanic_service("Bitcoin BTC latest news from crypto desks")
-        service = SearchService(
-            bocha_keys=["dummy_key"],
-            searxng_public_instances_enabled=False,
-            news_max_age_days=3,
-            news_strategy_profile="short",
-            cryptopanic_news_service=cryptopanic,
-        )
-        service._providers[0].search = MagicMock(
-            return_value=SearchResponse(
-                query="analysis",
-                results=[
-                    _result(
-                        "Bitcoin BTC market structure analysis",
-                        fresh,
-                        snippet="BTC liquidity and crypto market flows improved.",
-                    )
-                ],
-                provider="Mock",
-                success=True,
-            )
-        )
-
-        with patch("src.search_service.time.sleep"), patch(
-            "src.search_service.requests.get",
-            side_effect=AssertionError("BTC latest news must not use RSS"),
-        ):
-            intel = service.search_comprehensive_intel(
-                stock_code="BTC",
-                stock_name="Bitcoin",
-                max_searches=2,
-            )
-
-        self.assertEqual(intel["market_analysis"].provider, "Mock")
-        self.assertEqual(intel["latest_news"].provider, "CryptoPanic")
-        self.assertEqual(
-            [item.title for item in intel["latest_news"].results],
-            ["Bitcoin BTC latest news from crypto desks"],
-        )
-
-    def test_cryptopanic_remains_primary_when_search_has_results(self) -> None:
-        """CryptoPanic remains the BTC latest-news source even when search providers have results."""
-        fresh = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        cryptopanic = _cryptopanic_service("Bitcoin BTC market update from CryptoPanic")
-        service = SearchService(
-            bocha_keys=["dummy_key"],
-            searxng_public_instances_enabled=False,
-            news_max_age_days=3,
-            news_strategy_profile="short",
-            cryptopanic_news_service=cryptopanic,
-        )
-        service._providers[0].search = MagicMock(
-            return_value=SearchResponse(
-                query="search",
-                results=[
-                    _result(
-                        "Bitcoin BTC market update",
-                        fresh,
-                        snippet="BTC price moved after crypto market liquidity improved.",
-                    )
-                ],
-                provider="Mock",
-                success=True,
-            )
-        )
-
-        with patch("src.search_service.time.sleep"), patch(
-            "src.search_service.requests.get",
-        ) as mock_get:
-            intel = service.search_comprehensive_intel(
-                stock_code="BTC",
-                stock_name="Bitcoin",
-                max_searches=1,
-            )
-
-        self.assertEqual(intel["latest_news"].provider, "CryptoPanic")
-        self.assertEqual(
-            [item.title for item in intel["latest_news"].results],
-            ["Bitcoin BTC market update from CryptoPanic"],
-        )
-        service._providers[0].search.assert_not_called()
-        mock_get.assert_not_called()
+        self.assertTrue(response.success)
+        self.assertEqual(response.provider, "Mock")
+        self.assertEqual(response.results[0].title, "Bitcoin BTC ETF demand lifts crypto market")
+        service._providers[0].search.assert_called_once()
 
     def test_a_share_direct_company_news_beats_sector_provider_fallback(self) -> None:
         """A-share direct company hits should beat generic sector news from earlier providers."""

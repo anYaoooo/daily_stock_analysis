@@ -1,13 +1,13 @@
 # BTC 智能分析系统
 
-基于 AI 的 BTC 交易分析与消息推送工具，聚焦比特币 7x24 行情、CryptoPanic 新闻、ChromaDB 新闻缓存、双向多空策略和通知分发。
+基于 AI 的 BTC 交易分析与消息推送工具，聚焦比特币 7x24 行情、在线 BTC 新闻、双向多空策略和通知分发。
 
 ## 核心能力
 
 | 能力 | 说明 |
 | --- | --- |
 | BTC 行情 | 通过 CCXT 对接 Binance 公共行情获取 BTC 实时行情与 K 线数据，无需股票数据源依赖 |
-| BTC 新闻 | 内置 CryptoPanic 抓取并写入 ChromaDB；抓取失败时仅读取 ChromaDB 缓存 |
+| BTC 新闻 | 自动获取公开 RSS，新闻源无近期结果时尝试网页搜索 |
 | AI 分析 | 支持 Gemini、DeepSeek、Anthropic、OpenAI/OpenAI-compatible、Ollama 等通用模型接入 |
 | 多空策略 | 分析同时输出多单和空单计划，包含入场、止损、止盈、触发条件和失效条件 |
 | 推送通知 | 保留企业微信、飞书、Telegram、Discord、Slack、邮件等通知渠道 |
@@ -39,16 +39,6 @@ python main.py --serve-only
 STOCK_LIST=BTC
 GEMINI_API_KEY=
 # 或 DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY / Ollama
-```
-
-BTC 新闻缓存配置可选：
-
-```env
-CRYPTOPANIC_CHROMA_PATH=
-CRYPTOPANIC_CHROMA_COLLECTION=cryptopanic_news
-CRYPTOPANIC_OPENCLI_PATH=
-CRYPTOPANIC_REFRESH_INTERVAL_SECONDS=900
-CRYPTOPANIC_MAX_AGE_HOURS=24
 ```
 
 ## BTC-only 约束

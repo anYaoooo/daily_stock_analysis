@@ -653,9 +653,9 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
         self.assertIn("#### 日线空单计划", out)
         self.assertIn("#### 小时线日内计划", out)
         self.assertIn("- 方向：**多单**", out)
-        self.assertIn("- 入场：**65,000 USDT**", out)
-        self.assertIn("- 止损：**63,200 USDT**", out)
-        self.assertIn("- 止盈：**68,000 USDT**", out)
+        self.assertIn("- 观察位：**65,000 USDT**", out)
+        self.assertIn("- 失效位：**63,200 USDT**", out)
+        self.assertIn("- 目标：**68,000 USDT**", out)
         self.assertIn("- 触发条件：放量突破", out)
         self.assertNotIn("- 入场：**突破 65000", out)
         self.assertIn("### 技术分析", out)
@@ -754,6 +754,32 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
         self.assertNotIn("#### 日线多单计划", out)
         self.assertNotIn("#### 日线空单计划", out)
         self.assertNotIn("### 多空建议", out)
+
+    @mock.patch("src.notification.get_config")
+    def test_btc_push_shows_waiting_levels_without_long_report(self, mock_get_config):
+        mock_get_config.return_value = _make_config(report_renderer_enabled=False)
+        service = NotificationService()
+        result = AnalysisResult(
+            code="BTC", name="Bitcoin", sentiment_score=45, trend_prediction="震荡",
+            operation_advice="观望", analysis_mode="hourly",
+            technical_analysis="技术分析段落" * 400,
+            dashboard={"battle_plan": {"intraday_plan": {
+                "direction": "wait", "entry_price": 60432.6,
+                "stop_loss": 59424.97, "take_profit": 60987.2,
+                "no_trade_reason": "收益空间不足",
+            }}},
+        )
+
+        push = service.generate_btc_push(result)
+
+        self.assertEqual(push.splitlines(), [
+            "**BTC 小时线 · USDT**",
+            "**观望**",
+            "观察 60,432.6 · 失效 59,424.97 · 目标 60,987.2",
+            "毛风险收益比 1:0.55",
+            "原因 收益空间不足",
+        ])
+        self.assertIn("技术分析段落", service.generate_single_stock_report(result))
 
     @mock.patch("src.notification.get_config")
     def test_generate_btc_hourly_waiting_plan_leads_with_market_status(

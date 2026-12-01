@@ -42,6 +42,89 @@ def _contract() -> dict:
     }
 
 
+@pytest.mark.parametrize("direction,candle,expected", [
+    ("long", (99.9, 99.8, 101, 100.4), (100.25, 99.5, 107.75)),
+    ("short", (108.1, 107, 108.2, 107.6), (107.75, 108.5, 100.25)),
+    ("long", (104, 103, 106, 105), None),
+    ("wait", (99.9, 99.8, 101, 100.4), None),
+])
+def test_scheduled_range_plan_anchors_points_without_creating_a_new_direction(direction, candle, expected):
+    opened, low, high, close = candle
+    plan = {"direction": direction, "enabled": direction != "wait", "entry_price": 105,
+            "stop_loss": 95, "take_profit": 115, "execution_contract": _contract(),
+            "execution_ladder": {"scenario": "range_rejection"}}
+    if direction == "short":
+        plan["execution_contract"]["entry"]["conditions"][0]["type"] = "close_below"
+    result = AnalysisResult(
+        code="BTC", name="Bitcoin", analysis_mode="hourly", sentiment_score=50,
+        trend_prediction="震荡", operation_advice="观望", dashboard={"battle_plan": {"intraday_plan": plan}},
+    )
+    align_btc_execution_plans(result, runtime_config=_runtime_config(), technical_context={
+        "timeframes": {"hourly": {
+            "direction": {"trend": "震荡"}, "volatility": {"atr14": 1},
+            "intraday_range": {"low": 100, "high": 108, "latest_open": opened, "latest_low": low,
+                               "latest_high": high, "latest_close": close},
+        }},
+    })
+    assert plan["range_context"]["low"] == 100
+    assert plan["range_context"]["high"] == 108
+    if expected is None:
+        assert plan["direction"] == "wait"
+        assert plan.get("strategy_class") != "hourly_range_rejection"
+    else:
+        assert plan["validation_status"] == "passed"
+        assert (plan["entry_price"], plan["stop_loss"], plan["take_profit"]) == expected
+        entry = plan["execution_contract"]["entry"]
+        assert [condition["value"] for condition in entry["conditions"]] == [expected[0], expected[0], 1.0]
+        assert entry["max_wait_bars"] == 2
+
+
+@pytest.mark.parametrize("scenario,setup_type,conditions", [
+    ("trend_pullback", "pullback", [
+        {"type": "high_gte", "value": 78800}, {"type": "close_below", "value": 78800},
+        {"type": "close_below_vwap"},
+    ]),
+    ("breakout_continuation", "breakout", [
+        {"type": "close_below", "value": 78800}, {"type": "volume_ratio_gte", "value": 1.2},
+    ]),
+    (None, "breakout", [
+        {"type": "close_below", "value": 78800}, {"type": "volume_ratio_gte", "value": 1.2},
+    ]),
+])
+def test_scheduled_continuation_keeps_its_trigger_in_a_sideways_market(scenario, setup_type, conditions):
+    contract = _contract()
+    contract["entry"].update(setup_type=setup_type, conditions=conditions)
+    plan = {
+        "enabled": True, "direction": "short", "entry_price": 78800, "stop_loss": 79320,
+        "take_profit": 77820, "execution_contract": contract,
+    }
+    if scenario:
+        plan["execution_ladder"] = {
+            "scenario": scenario, "current_action": "wait",
+            "trial_entry": {"entry_price": 78800}, "confirmation_add": {},
+            "invalidation": {"price": 79320},
+        }
+    result = AnalysisResult(
+        code="BTC", name="Bitcoin", analysis_mode="hourly", sentiment_score=50,
+        trend_prediction="震荡", operation_advice="观望", dashboard={"battle_plan": {"intraday_plan": plan}},
+    )
+    align_btc_execution_plans(result, runtime_config=_runtime_config(), technical_context={
+        "timeframes": {"hourly": {
+            "direction": {"trend": "震荡"}, "volatility": {"atr14": 490.24},
+            "intraday_range": {"low": 78603.8, "high": 79234.3, "latest_open": 78884.8,
+                               "latest_low": 78556.1, "latest_high": 79080.3, "latest_close": 78675.5},
+        }},
+    })
+    assert plan["range_context"]["low"] == 78603.8
+    assert plan["enabled"] is True
+    assert plan["direction"] == "short"
+    assert plan["validation_status"] == "passed"
+    assert (plan["entry_price"], plan["stop_loss"], plan["take_profit"]) == (78800, 79320, 77820)
+    assert plan["execution_contract"]["entry"]["setup_type"] == setup_type
+    assert plan["execution_contract"]["entry"]["conditions"] == conditions
+    assert plan["execution_contract"]["entry"]["max_wait_bars"] == 2
+
+
 def test_invalid_btc_trade_plan_is_annotated_not_downgraded() -> None:
     result = AnalysisResult(
         code="BTCUSDT",

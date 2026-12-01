@@ -124,6 +124,114 @@ def _is_crypto_analysis_context(context: Dict[str, Any]) -> bool:
     )
 
 
+def _apply_btc_confidence_guard(result: "AnalysisResult", context: Dict[str, Any]) -> None:
+    """Cap model-authored BTC confidence with deterministic market evidence.
+
+    The LLM may explain a signal, but it must not promote a weak or conflicting
+    deterministic baseline to a high-confidence trade.  This guard only lowers
+    confidence and records the reason for auditability.
+    """
+    technical = context.get("crypto_technical") if isinstance(context, dict) else None
+    if not isinstance(technical, dict):
+        return
+
+    timeframes = technical.get("timeframes")
+    if not isinstance(timeframes, dict):
+        timeframes = {}
+    daily = timeframes.get("daily") if isinstance(timeframes.get("daily"), dict) else technical
+    direction = daily.get("direction") if isinstance(daily.get("direction"), dict) else {}
+    score = direction.get("score")
+    bias = str(direction.get("bias") or "neutral").strip().lower()
+    reasons: List[str] = []
+
+    try:
+        numeric_score = abs(float(score))
+    except (TypeError, ValueError):
+        numeric_score = 0.0
+
+    if numeric_score < 0.25 or bias == "neutral":
+        reasons.append("日线方向证据接近中性")
+        cap = "低"
+    elif numeric_score < 0.45:
+        reasons.append(f"日线方向分数 {float(score):+.2f} 未达到 ±0.45 交易基线")
+        cap = "中"
+    else:
+        cap = "高"
+
+    evidence_quality = str(direction.get("evidence_quality") or "unknown").strip().lower()
+    supporting_components = direction.get("supporting_components")
+    opposing_components = direction.get("opposing_components")
+    if evidence_quality == "mixed":
+        reasons.append("价格结构、EMA、动量或价格行为存在方向冲突")
+        if cap == "高":
+            cap = "中"
+    elif evidence_quality in {"limited", "unknown"}:
+        reasons.append("同向技术证据数量有限")
+        if cap == "高":
+            cap = "中"
+
+    bar_state = daily.get("bar_state") if isinstance(daily.get("bar_state"), dict) else {}
+    try:
+        closed_count = int(bar_state.get("closed_bar_count", 0))
+    except (TypeError, ValueError):
+        closed_count = 0
+    if closed_count < 20:
+        reasons.append("闭合 K 线数量不足 20 根")
+        cap = "低"
+
+    intraday = technical.get("intraday")
+    if isinstance(intraday, dict):
+        hourly = intraday.get("hourly") if isinstance(intraday.get("hourly"), dict) else {}
+        hourly_direction = hourly.get("direction") if isinstance(hourly.get("direction"), dict) else {}
+        try:
+            hourly_score = abs(float(hourly_direction.get("score")))
+        except (TypeError, ValueError):
+            hourly_score = None
+        if hourly_score is not None and 0.25 <= hourly_score < 0.45:
+            reasons.append("小时线方向尚未达到确认门槛")
+            if cap == "高":
+                cap = "中"
+
+    decision_type = str(getattr(result, "decision_type", "") or "").strip().lower()
+    model_bias = {"buy": "long", "sell": "short"}.get(decision_type)
+    if model_bias is None:
+        trend_text = str(getattr(result, "trend_prediction", "") or "").strip().lower()
+        if any(token in trend_text for token in ("强烈看多", "看多", "bull", "long")):
+            model_bias = "long"
+        elif any(token in trend_text for token in ("强烈看空", "看空", "bear", "short")):
+            model_bias = "short"
+    if bias in {"long", "short"} and model_bias in {"long", "short"} and model_bias != bias:
+        reasons.append(f"模型方向 {model_bias} 与日线基线 {bias} 冲突")
+        cap = "低"
+
+    current = str(getattr(result, "confidence_level", "中") or "中").strip().lower()
+    current_rank = {"低": 0, "low": 0, "中": 1, "medium": 1, "高": 2, "high": 2}.get(current, 1)
+    cap_rank = {"低": 0, "中": 1, "高": 2}[cap]
+    if current_rank > cap_rank:
+        language = normalize_report_language(getattr(result, "report_language", "zh"))
+        result.confidence_level = localize_confidence_level(cap, language)
+        if reasons:
+            warning = "BTC 置信度已由确定性方向基线降级：" + "；".join(reasons)
+            warnings = _normalize_risk_warning_values(getattr(result, "risk_warning", None))
+            if warning not in warnings:
+                warnings.append(warning)
+            result.risk_warning = "；".join(warnings)
+
+    dashboard = result.dashboard if isinstance(result.dashboard, dict) else {}
+    dashboard["direction_confidence_guard"] = {
+        "applied": True,
+        "direction_score": score,
+        "direction_bias": bias,
+        "model_bias": model_bias,
+        "evidence_quality": evidence_quality,
+        "supporting_components": supporting_components,
+        "opposing_components": opposing_components,
+        "maximum_confidence": cap,
+        "reasons": reasons,
+    }
+    result.dashboard = dashboard
+
+
 def _today_looks_complete_daily_bar(
     context: Dict[str, Any],
     phase_context: Dict[str, Any],
@@ -1896,6 +2004,15 @@ def align_btc_execution_plans(
         technical_context=technical_context,
         language=normalize_report_language(result.report_language),
     )
+    if (
+        result.analysis_mode == "hourly"
+        and str(getattr(runtime_config, "crypto_backtest_engine_version", "")).strip().lower() == "btc-plan-v5"
+        and (trigger_context or {}).get("trigger_source") != "btc_volatility"
+    ):
+        _apply_btc_hourly_range_plan(
+            battle_plan, technical_context=technical_context,
+            language=normalize_report_language(result.report_language),
+        )
     _apply_btc_intraday_alignment_guard(
         battle_plan,
         technical_context=technical_context,
@@ -1971,6 +2088,24 @@ def align_btc_execution_plans(
                 )
             continue
 
+        contract = payload.get("execution_contract")
+        entry_contract = contract.get("entry") if isinstance(contract, dict) else None
+        if key == "intraday_plan" and isinstance(entry_contract, dict):
+            _limit_fast_btc_intraday_entry(
+                entry_contract, payload=payload, direction=direction, technical_context=technical_context,
+            )
+            trigger = trigger_context or {}
+            limits = [parse_sniper_value(entry_contract.get("no_chase_price"))]
+            if direction == (trigger.get("trade_direction") or trigger.get("right_side_direction")):
+                limits.append(parse_sniper_value(trigger.get("no_chase_price")))
+            for control_key in ("selloff_rebound_control", "right_side_control"):
+                control = payload.get(control_key)
+                if isinstance(control, dict) and control.get("direction", "long") == direction:
+                    limits.append(parse_sniper_value(control.get("no_chase_price")))
+            valid_limits = [price for price in limits if price is not None and math.isfinite(price) and price > 0]
+            if valid_limits:
+                entry_contract["no_chase_price"] = (min if direction == "long" else max)(valid_limits)
+
         plan = CryptoPlan(
             plan_type=plan_type,
             horizon=horizon,
@@ -2021,6 +2156,172 @@ def align_btc_execution_plans(
         )
 
     return result
+
+
+def _apply_btc_hourly_range_plan(
+    battle_plan: Dict[str, Any], *, technical_context: Optional[Dict[str, Any]], language: str,
+) -> None:
+    """Price a fresh range rejection from the last seven closed hourly bars."""
+    hourly = ((technical_context or {}).get("timeframes") or {}).get("hourly") or {}
+    prices = hourly.get("intraday_range")
+    if not prices or (hourly.get("direction") or {}).get("trend") != "震荡":
+        return
+    plan = battle_plan.get("intraday_plan")
+    if not isinstance(plan, dict) or plan.get("strategy_class") == "selloff_rebound_trial":
+        return
+    if plan.get("tradeability_status") == "blocked" or plan.get("trigger_execution_state") == "publication_blocked":
+        return
+    values = [prices.get(key) for key in ("low", "high", "latest_open", "latest_low", "latest_high", "latest_close")]
+    atr = (hourly.get("volatility") or {}).get("atr14")
+    if not all(isinstance(value, (int, float)) and math.isfinite(value) and value > 0 for value in [*values, atr]):
+        return
+    support, resistance, opened, low, high, close = values
+    plan["range_context"] = {
+        "low": support, "high": resistance,
+        "latest_closed_bar_open_time": (hourly.get("bar_state") or {}).get("latest_closed_bar_open_time"),
+    }
+    prior_direction = plan.get("direction")
+    if plan.get("enabled") is False or prior_direction not in {"long", "short"}:
+        return
+    ladder = plan.get("execution_ladder")
+    if not isinstance(ladder, dict) or ladder.get("scenario") != "range_rejection":
+        return
+
+    buffer = 0.25 * atr
+    # Require a rejected edge on the latest closed bar and room to the opposite edge.
+    if close > opened and low <= support + buffer and support < close <= support + 0.5 * atr:
+        direction, edge, target_edge, wick, sign = "long", support, resistance, min(support, low), 1
+        touch, confirmation = "low_lte", "close_above"
+    elif close < opened and high >= resistance - buffer and resistance - 0.5 * atr <= close < resistance:
+        direction, edge, target_edge, wick, sign = "short", resistance, support, max(resistance, high), -1
+        touch, confirmation = "high_gte", "close_below"
+    else:
+        direction = "wait"
+    if direction != prior_direction or resistance - support < 2 * atr:
+        note = (
+            "小时线处于震荡区间，等待新的区间边缘拒绝信号。"
+            if language == "zh" else "Wait for a fresh hourly rejection at a range edge."
+        )
+        plan.update(enabled=False, direction="wait", no_trade_reason=note, reason=note)
+        for key in ("entry_price", "entry_zone", "stop_loss", "take_profit", "trigger_condition",
+                    "invalidation", "invalid_condition", "risk_reward", "execution_ladder", "execution_contract"):
+            plan.pop(key, None)
+        return
+    entry = round(edge + sign * buffer, 4)
+    stop = round(wick - sign * 0.3 * atr, 4)
+    target = round(target_edge - sign * buffer, 4)
+    note = (
+        f"近 6 根小时线区间 {support:,.2f}–{resistance:,.2f}，最新闭合小时线在区间边缘出现拒绝。"
+        if language == "zh" else
+        f"The latest closed hour rejected the edge of the prior six-hour range ({support:,.2f}–{resistance:,.2f})."
+    )
+    trigger_text = (
+        f"小时线触达 {entry:,.2f} 后收{'上' if sign > 0 else '下'}该价。"
+        if language == "zh" else f"An hourly bar touches {entry:,.2f} and closes {'above' if sign > 0 else 'below'} it."
+    )
+    invalidation = (
+        f"触及 {stop:,.2f} 失效。" if language == "zh" else f"Invalidated at {stop:,.2f}."
+    )
+    old_contract = plan.get("execution_contract") or {}
+    old_instrument = old_contract.get("instrument") if isinstance(old_contract, dict) else None
+    margin_mode = old_instrument.get("margin_mode") if isinstance(old_instrument, dict) else None
+    instrument = resolve_crypto_instrument(
+        "BTC-USDT-PERP", default_type="perpetual", venue="okx", margin_mode=margin_mode,
+    ).to_contract()
+    old_entry = old_contract.get("entry") or {} if isinstance(old_contract, dict) else {}
+    old_exit = old_contract.get("exit") or {} if isinstance(old_contract, dict) else {}
+    old_entry = old_entry if isinstance(old_entry, dict) else {}
+    old_exit = old_exit if isinstance(old_exit, dict) else {}
+    try:
+        wait_bars = min(int(old_entry.get("max_wait_bars", 2)), 2)
+        hold_bars = min(int(old_exit.get("max_holding_bars", 6)), 6)
+    except (TypeError, ValueError, OverflowError):
+        return
+    conditions = old_entry.get("conditions")
+    filters = [
+        condition for condition in (conditions if isinstance(conditions, list) else [])
+        if isinstance(condition, dict)
+        and condition.get("type") in {
+            "volume_ratio_gte", "volume_ratio_lte", "close_above_vwap", "close_below_vwap",
+        }
+    ]
+    plan.update(
+        enabled=True, direction=direction, strategy_class="hourly_range_rejection",
+        entry_price=entry, stop_loss=stop, take_profit=target,
+        entry_zone=[round(min(edge, entry), 4), round(max(edge, entry), 4)],
+        trigger_condition=trigger_text, invalidation=invalidation, invalid_condition=invalidation,
+        reason=note, no_trade_reason="",
+        execution_contract={
+            "version": "btc-execution-v1", "instrument": instrument,
+            "entry": {
+                "setup_type": "pullback", "logic": "all",
+                "conditions": [{"type": touch, "value": entry}, {"type": confirmation, "value": entry}, *filters],
+                "confirmation_bars": old_entry.get("confirmation_bars", 1),
+                "max_wait_bars": wait_bars, "fill": "next_bar_open",
+                "no_chase_price": old_entry.get("no_chase_price"), "order_type": old_entry.get("order_type"),
+            },
+            "exit": {"max_holding_bars": hold_bars, "order_type": old_exit.get("order_type")},
+        },
+    )
+    plan["execution_ladder"] = {
+        "scenario": "range_rejection", "current_action": "wait",
+        "trial_entry": {"enabled": True, "entry_price": entry, "entry_zone": plan["entry_zone"],
+                        "trigger_condition": trigger_text},
+        "confirmation_add": {"enabled": False},
+        "invalidation": {"price": stop, "condition": invalidation},
+    }
+
+
+def _limit_fast_btc_intraday_entry(
+    entry: Dict[str, Any],
+    *,
+    payload: Dict[str, Any],
+    direction: str,
+    technical_context: Optional[Dict[str, Any]],
+) -> None:
+    timeframes = (technical_context or {}).get("timeframes")
+    hourly = timeframes.get("hourly") if isinstance(timeframes, dict) else None
+    if not isinstance(hourly, dict):
+        return
+    volatility = hourly.get("volatility") or {}
+    if not isinstance(volatility, dict):
+        return
+    forecast = volatility.get("forecast")
+    trend = hourly.get("direction")
+    sideways = isinstance(trend, dict) and trend.get("trend") == "震荡"
+    high_volatility = (
+        isinstance(forecast, dict)
+        and forecast.get("data_quality") == "available"
+        and forecast.get("regime") in {"elevated", "extreme"}
+    )
+    if not (sideways or high_volatility):
+        return
+    try:
+        entry["max_wait_bars"] = min(int(entry.get("max_wait_bars", 24)), 2)
+    except (TypeError, ValueError, OverflowError):
+        return
+
+    atr = parse_sniper_value(volatility.get("atr14"))
+    reference = parse_sniper_value(payload.get("entry_price"))
+    if not atr or not reference or not math.isfinite(atr) or not math.isfinite(reference):
+        return
+    conditions = entry.get("conditions")
+    close_type = "close_above" if direction == "long" else "close_below"
+    thresholds = [reference]
+    for condition in conditions if isinstance(conditions, list) else ():
+        if isinstance(condition, dict) and condition.get("type") == close_type:
+            threshold = parse_sniper_value(condition.get("value"))
+            if threshold is not None and math.isfinite(threshold):
+                thresholds.append(threshold)
+    if direction == "long":
+        limit = max(thresholds) + 0.5 * atr
+    else:
+        limit = min(thresholds) - 0.5 * atr
+    prior_limit = parse_sniper_value(entry.get("no_chase_price"))
+    if limit > 0:
+        if prior_limit is not None:
+            limit = min(limit, prior_limit) if direction == "long" else max(limit, prior_limit)
+        entry["no_chase_price"] = round(limit, 4)
 
 
 def _coerce_position_multiplier_cap(value: Any, *, default: float = 1.0) -> float:
@@ -4434,6 +4735,7 @@ class GeminiAnalyzer:
                 result.analysis_timeframe = analysis_timeframe
                 normalize_chip_structure_availability(result, context.get("chip"))
                 if is_crypto_context:
+                    _apply_btc_confidence_guard(result, context)
                     from src.services.crypto_backtest_service import fetch_btc_mfe_calibration
 
                     alignment_kwargs: dict[str, Any] = {
@@ -4935,7 +5237,7 @@ class GeminiAnalyzer:
 | EWMA 波动预测 | 数据质量={daily_volatility_forecast.get('data_quality', 'N/A')}；下一根 sigma={daily_volatility_forecast.get('forecast_sigma_pct', 'N/A')}%；历史分位={daily_volatility_forecast.get('historical_percentile', 'N/A')}%；状态={daily_volatility_forecast.get('regime', 'N/A')}；仓位上限乘数={daily_volatility_forecast.get('position_multiplier_cap', 'N/A')} | 只用于仓位和风险预算，不预测方向；elevated/extreme 必须缩减仓位，compressed 不得自动加杠杆，需等待突破确认 |
 | VWAP（成交量加权均价） | rolling20 VWAP={vwap.get('rolling_20', 'N/A')}；价格位置={vwap.get('price_position', 'N/A')} | 价格在 VWAP 上方偏多头强势，下方偏空头压制；日线数据下按 rolling VWAP 解读 |
 | EMA（指数移动平均） | EMA20={ema.get('ema20', 'N/A')}；EMA50={ema.get('ema50', 'N/A')}；结构={ema.get('structure', 'N/A')} | 判断短中期趋势延续或反转，必须和 MA/MACD/RSI 交叉验证 |
-| **确定性方向基线（btc-direction-v2）** | score={daily_direction.get('score', 'N/A')}；bias={daily_direction.get('bias', 'N/A')}；threshold={daily_direction.get('threshold_pct', 'N/A')}%；period={daily_direction.get('period', 'N/A')} | 分数范围 -1 到 +1；分数≥+0.45 才是多头基线，≤-0.45 才是空头基线，其余必须等待确认；components={daily_direction_components}；weights={daily_direction_weights} |
+| **确定性方向基线（btc-direction-v2）** | score={daily_direction.get('score', 'N/A')}；bias={daily_direction.get('bias', 'N/A')}；threshold={daily_direction.get('threshold_pct', 'N/A')}%；period={daily_direction.get('period', 'N/A')}；证据质量={daily_direction.get('evidence_quality', 'N/A')}；同向/反向组件={daily_direction.get('supporting_components', 'N/A')}/{daily_direction.get('opposing_components', 'N/A')} | 分数范围 -1 到 +1；分数≥+0.45 才是多头基线，≤-0.45 才是空头基线，其余必须等待确认；components={daily_direction_components}；weights={daily_direction_weights} |
 
 > BTC 日线特别要求：日线是主方向和风险边界，最终操作建议必须同时引用 Price Action、Fibonacci、Volume、VWAP、EMA、ATR 中至少三个维度；若这些维度互相冲突，优先输出“等待确认/区间策略”，不要给激进追涨、抄底或盲目开空建议。
 > BTC 方向基线约束：`btc-direction-v2` 是基于已闭合 K 线的确定性方向基线，不是买入吸引力评分，也不是收益概率。`score` 必须按 -1 到 +1 的对称语义解释；低于 ±0.45 门槛时优先输出 `wait/hold`，不能因为 RSI 超卖、缩量下跌或单一 Price Action 事件改成反向交易；RSI 超买/超卖只用于风险提示。LLM 可以解释冲突，但不得覆盖该基线而强行给出相反的日线主方向。
@@ -4949,6 +5251,8 @@ class GeminiAnalyzer:
 > BTC 可回测执行契约：所有 `direction=long/short` 且可交易的 BTC 计划必须同时输出 `execution_contract`，版本固定为 `btc-execution-v1`。`instrument` 必须完整保留系统给出的 `type`、`venue`、`symbol`、`market_symbol`、成交/触发/强平价格类型和保证金模式，不得把现货与永续互换。`entry.setup_type` 只能是 `breakout` 或 `pullback`。入场条件只允许 `close_above`、`close_below`、`low_lte`、`high_gte`、`volume_ratio_gte`、`volume_ratio_lte`、`close_above_vwap`、`close_below_vwap`；`logic` 固定为 `all`，`fill` 固定为 `next_bar_open`，并给出 `confirmation_bars`、`max_wait_bars` 和 `exit.max_holding_bars`。契约必须完整表达 `trigger_condition`，禁止把“站稳、放量、企稳”等额外条件只写在自然语言里。无法用这些原语完整表达时必须设为不交易，不得输出会被降级为触价成交的计划。
 > `execution_contract.entry.conditions[].type` 必须从上述单个枚举值中选择，禁止输出带 `/` 的组合占位字符串。`breakout` 多单通常使用 `close_above` + `volume_ratio_gte` + `close_above_vwap`，空单使用对应的向下条件；`pullback` 多单应使用 `low_lte` 触及支撑后配合 `close_above`/`close_above_vwap` 收回确认，空单使用 `high_gte` 触及压力后配合 `close_below`/`close_below_vwap`。
 > BTC 点位字段格式：`entry_price`、`stop_loss`、`take_profit` 只能填写单个正数，不得混入“突破、回踩、站稳、跌破”等说明文字；区间放入 `entry_zone`，确认逻辑放入 `trigger_condition`，失效说明放入 `invalid_condition`。
+> BTC 成交约束：`entry_price` 是参考价。入场按闭合 K 线确认后的下一根开盘价和滑点模拟。止损使用真实结构失效位，目标使用有行情依据的支撑或阻力，并以确认后的可成交价格评估风险收益。若可用空间不足则观望。禁止追价线写入 `execution_contract.entry.no_chase_price`（多单最高价、空单最低价），报告中的追价限制与该字段一致。
+> BTC 震荡或高波动时，日内计划最多等待 2 根闭合小时线，既有更短有效期继续生效。区间边缘反转使用 `scenario=range_rejection`，要求同侧区间边缘出现拒绝。突破或跌破延续使用 `scenario=breakout_continuation`，趋势回踩或反抽使用 `scenario=trend_pullback`，分别按各自的关键位和收盘条件确认。价格已穿越追价边界时，等待新结构给出下一份计划。
 > BTC 计划质量门槛：可交易计划必须满足多单 `stop_loss < entry_price < take_profit`、空单 `take_profit < entry_price < stop_loss`；计划风险收益比不得低于 1:{minimum_risk_reward:g}。当前按 taker 双边手续费 {taker_fee_bps:g}bps/边、双边滑点 {2 * slippage_bps:g}bps、中性收益带 {neutral_band_pct:g}% 计算，往返成本约 {round_trip_cost_bps:g}bps（{round_trip_cost_pct:.4f}%），目标毛空间至少先覆盖 {minimum_target_buffer_pct:.4f}%；实际目标还必须满足 `reward_distance >= {minimum_risk_reward:g} * risk_distance`，并在此基础上再覆盖上述成本缓冲，否则设为不交易。
 > BTC 计划选择规则：趋势已经明确但突破追价会让风险收益不足时，优先生成 `pullback` 计划并冻结支撑/压力、止损、目标和有效 bars，不得在后续报告中随着价格上涨持续抬高同一方向的触发价。只有原计划过期、失效或方向反转后才能启用新计划。
 > BTC 量能与确认门槛：普通 `breakout` 计划必须包含 `volume_ratio_gte` 且阈值不得低于 {minimum_volume_ratio:g}，普通突破/跌破使用至少 2 根闭合 K 线确认；`pullback` 计划以触及关键位后收回为硬条件，量能只用于置信度和仓位降权，不强制作为硬门槛。急跌反弹例外使用 `signal_class=selloff_rebound_trial`：事件低点所在 K 线高点是冻结试仓确认价，短周期监控已确认时可直接 25% 试仓，否则只需一根闭合小时线收于冻结价上方，量比不是硬门槛；超过 0.5×ATR 禁止追价线或剩余风险收益比低于 1:1.5 时写明机会错过。Price Action、VWAP、EMA 未形成可解释结构，或日线/小时线方向处于 `wait_for_*` 等冲突状态时，默认 `enabled=false`/等待确认，不得勉强给出入场计划。
@@ -5047,7 +5351,7 @@ class GeminiAnalyzer:
 | 对齐状态 | {intraday.get('alignment', 'N/A')} | aligned_long/short 表示顺日线机会；conflict/countertrend 表示逆日线短线机会，需要更严格风控 |
 | 小时线 Price Action | 状态={hourly_price_action.get('state', unknown_text)}；前20根高点/阻力={hourly_price_action.get('recent_high', 'N/A')}；前20根低点/支撑={hourly_price_action.get('recent_low', 'N/A')}；最新涨跌={hourly_price_action.get('close_change_pct', 'N/A')}%；扫过前高={hourly_price_action.get('high_swept', 'N/A')}；收盘站上阻力={hourly_price_action.get('close_above_resistance', 'N/A')} | 日内触发必须区分真突破与插针扫高；扫高回落不得作为多单突破触发 |
 | 小时线 Volume/VWAP/EMA/ATR | 量比={hourly_volume.get('ratio', 'N/A')}；量能确认={hourly_volume.get('confirmation', 'N/A')}；VWAP={hourly_vwap.get('rolling_20', 'N/A')}；价格位置={hourly_vwap.get('price_position', 'N/A')}；EMA20={hourly_ema.get('ema20', 'N/A')}；EMA50={hourly_ema.get('ema50', 'N/A')}；结构={hourly_ema.get('structure', 'N/A')}；ATR14={hourly_volatility.get('atr14', 'N/A')}；ATR14%={hourly_volatility.get('atr14_pct', 'N/A')}%；EWMA sigma={hourly_volatility_forecast.get('forecast_sigma_pct', 'N/A')}%；波动状态={hourly_volatility_forecast.get('regime', 'N/A')}；仓位上限乘数={hourly_volatility_forecast.get('position_multiplier_cap', 'N/A')} | 判断日内触发是否有量价、均线和波动率确认；止损不得落在小时线常规 ATR 噪音内，elevated/extreme 必须缩仓 |
-| **小时线确定性方向基线（btc-direction-v2）** | score={hourly_direction.get('score', 'N/A')}；bias={hourly_direction.get('bias', 'N/A')}；threshold={hourly_direction.get('threshold_pct', 'N/A')}%；period={hourly_direction.get('period', 'N/A')}；components={hourly_direction_components} | 小时线分数同样是 -1 到 +1 的对称方向证据；低于 ±0.45 只可等待确认，不能把 RSI 或单根未收线冲击当作趋势反转 |
+| **小时线确定性方向基线（btc-direction-v2）** | score={hourly_direction.get('score', 'N/A')}；bias={hourly_direction.get('bias', 'N/A')}；threshold={hourly_direction.get('threshold_pct', 'N/A')}%；period={hourly_direction.get('period', 'N/A')}；证据质量={hourly_direction.get('evidence_quality', 'N/A')}；同向/反向组件={hourly_direction.get('supporting_components', 'N/A')}/{hourly_direction.get('opposing_components', 'N/A')}；components={hourly_direction_components} | 小时线分数同样是 -1 到 +1 的对称方向证据；低于 ±0.45 只可等待确认，不能把 RSI 或单根未收线冲击当作趋势反转 |
 | 小时线急跌/扫低事件（含扫高） | 类型={hourly_event.get('type', 'N/A')}；建议方向={hourly_event.get('suggested_direction', 'N/A')}；紧急度={hourly_event.get('urgency', 'N/A')}；参考高点={hourly_event.get('reference_high', 'N/A')}；事件低点={hourly_event.get('event_low', 'N/A')}；事件K高点={hourly_event.get('event_bar_high', 'N/A')}；高点到低点跌幅={hourly_event.get('drop_from_reference_high_pct', 'N/A')}%；低点反弹={hourly_event.get('rebound_from_event_low_pct', 'N/A')}%；ATR位移={hourly_event.get('atr_move', 'N/A')}%；多单确认价={hourly_trigger_reference.get('long_confirmation_price', 'N/A')}；多单失效价={hourly_trigger_reference.get('long_invalidation_price', 'N/A')}；空单跌破价={hourly_trigger_reference.get('short_breakdown_price', 'N/A')}；右侧状态={hourly_right_side.get('state', 'N/A')}；右侧方向={hourly_right_side.get('direction', 'N/A')}；确认价={hourly_right_side.get('confirmation_price', 'N/A')}；回踩/反抽区={hourly_right_side.get('retest_zone', 'N/A')}；延续试仓价={hourly_right_side.get('continuation_price', 'N/A')}；禁止追价线={hourly_right_side.get('no_chase_price', 'N/A')} | 扫高后未收盘站上对应条件性空头，扫低后未收盘跌破对应条件性多头；反抽/回踩不是硬性必需，但若当前价超过禁止追价线，必须标记机会错过并等待新结构，不得激进追单 |
 | 日内机会 | {hourly_opportunity} | 必须写清是否有日内交易机会；没有机会时说明等待什么小时线条件 |
 | 衍生品杠杆环境 | 数据质量={derivatives.get('data_quality', 'N/A')}；资金费率={funding.get('rate_pct', 'N/A')}%；状态={funding.get('state', 'N/A')}；7日均值={funding_history.get('avg_rate_pct', 'N/A')}%；趋势={funding_history.get('trend', 'N/A')}；持仓量={open_interest.get('value', 'N/A')} BTC；名义规模={open_interest.get('notional_usdt', 'N/A')} USDT；OI 24h变化={oi_history.get('change_pct', 'N/A')}%；OI趋势={oi_history.get('state', 'N/A')}；永续基差={basis.get('perpetual_premium_pct', 'N/A')}%；基差状态={basis.get('state', 'N/A')}；多空比={long_short_ratio.get('current', 'N/A')}；多空比状态={long_short_ratio.get('state', 'N/A')}；跨所质量={cross_exchange.get('data_quality', 'N/A')}；跨所Funding差={cross_exchange.get('funding_spread_pct', 'N/A')}%；杠杆压力={derivatives.get('leverage_pressure', 'N/A')} | Funding 为正且偏高时警惕多头拥挤和追多回撤；Funding 为负且偏深时警惕空头拥挤和 short squeeze；结合 Funding 趋势、OI 变化、基差和多空比判断杠杆扩张/去杠杆，跨所只有单源时必须降置信度；数据缺失必须标记为不确定而不是中性 |

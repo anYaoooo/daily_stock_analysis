@@ -244,7 +244,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
         pipeline.db.get_analysis_history.return_value = [
             SimpleNamespace(
                 id=88,
-                created_at=datetime.now() - timedelta(hours=2),
+                created_at=datetime.now() - timedelta(minutes=2),
                 context_snapshot=json.dumps(
                     {
                         "enhanced_context": {
@@ -252,6 +252,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
                                 "trigger_source": "btc_volatility",
                                 "trigger_reason": "entry_signal",
                                 "trade_direction": "long",
+                                "provider_timestamp": (datetime.now().astimezone() - timedelta(minutes=3)).isoformat(),
                                 "price": 100.2,
                                 "entry_price": 100.0,
                                 "invalidation_price": 95.0,
@@ -277,7 +278,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
         pipeline.db.get_analysis_history.return_value = [
             SimpleNamespace(
                 id=77,
-                created_at=datetime.now() - timedelta(hours=5),
+                created_at=datetime.now() - timedelta(minutes=1),
                 context_snapshot=json.dumps(
                     {
                         "enhanced_context": {
@@ -285,6 +286,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
                                 "trigger_source": "btc_volatility",
                                 "trigger_reason": "entry_signal",
                                 "trade_direction": "long",
+                                "provider_timestamp": (datetime.now().astimezone() - timedelta(hours=1)).isoformat(),
                                 "price": 100.2,
                                 "entry_price": 100.0,
                                 "invalidation_price": 95.0,
@@ -305,7 +307,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
         pipeline.db.get_analysis_history.return_value = [
             SimpleNamespace(
                 id=66,
-                created_at=datetime.now() - timedelta(hours=1),
+                created_at=datetime.now() - timedelta(minutes=1),
                 context_snapshot=json.dumps(
                     {
                         "enhanced_context": {
@@ -313,6 +315,7 @@ class PipelineMarketPhaseContextTestCase(unittest.TestCase):
                                 "trigger_source": "btc_volatility",
                                 "trigger_reason": "entry_signal",
                                 "trade_direction": "long",
+                                "provider_timestamp": (datetime.now().astimezone() - timedelta(minutes=2)).isoformat(),
                                 "price": 100.2,
                                 "entry_price": 100.0,
                                 "invalidation_price": 95.0,

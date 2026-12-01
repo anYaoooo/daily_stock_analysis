@@ -367,7 +367,7 @@ class HistoryService:
             if items:
                 return items
             if is_supported_btc_code(getattr(record, "code", "")):
-                return self._get_btc_chroma_news(limit=limit)
+                return self._get_latest_btc_news(limit=limit)
             return []
         except Exception as e:
             logger.error(f"resolve_and_get_news failed for {record_id}: {e}", exc_info=True)
@@ -643,34 +643,17 @@ class HistoryService:
             logger.error(f"根据 record_id 查询新闻情报失败: {e}", exc_info=True)
             return []
 
-    def _get_btc_chroma_news(self, limit: int) -> List[Dict[str, str]]:
-        """Return BTC news from local ChromaDB for report-page news fallback."""
-        try:
-            from src.services.cryptopanic_news_service import build_cryptopanic_news_service_from_env
+    def _get_latest_btc_news(self, limit: int) -> List[Dict[str, str]]:
+        from src.search_service import get_search_service
 
-            result = build_cryptopanic_news_service_from_env().get_latest_news(
-                coin="BTC",
-                limit=limit,
-            )
-        except Exception as e:
-            logger.warning("BTC ChromaDB news fallback failed: %s", e)
+        response = get_search_service().search_stock_news("BTC", "Bitcoin", max_results=limit)
+        if not response.success:
             return []
-
-        items: List[Dict[str, str]] = []
-        for item in result.items[:limit]:
-            title = (item.title or "").strip()
-            if not title:
-                continue
-            source = (item.source or "").strip()
-            time_ago = (item.time_ago or "").strip()
-            meta_parts = [part for part in (source, time_ago) if part]
-            snippet = " | ".join(meta_parts)
-            items.append({
-                "title": title,
-                "snippet": snippet,
-                "url": "",
-            })
-        return items
+        return [
+            {"title": item.title, "snippet": item.snippet, "url": item.url}
+            for item in response.results[:limit]
+            if item.title
+        ]
 
     def _fallback_news_by_analysis_context(self, query_id: str, limit: int) -> List[Any]:
         """

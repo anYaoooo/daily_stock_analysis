@@ -10,6 +10,7 @@ Tools:
 import logging
 
 from src.agent.tools.registry import ToolParameter, ToolDefinition
+from src.core.btc_only import is_supported_btc_code
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ def _handle_search_stock_news(stock_code: str, stock_name: str) -> dict:
     """Search latest news for a stock."""
     service = _get_search_service()
 
-    if not service.is_available:
+    if not service.is_available and not is_supported_btc_code(stock_code):
         return {"error": "No search engine available (no API keys configured)"}
 
     response = service.search_stock_news(stock_code, stock_name, max_results=5)
@@ -139,7 +140,7 @@ def _handle_search_comprehensive_intel(stock_code: str, stock_name: str) -> dict
     """Multi-dimensional intelligence search."""
     service = _get_search_service()
 
-    if not service.is_available:
+    if not service.is_available and not is_supported_btc_code(stock_code):
         return {"error": "No search engine available (no API keys configured)"}
 
     intel_results = service.search_comprehensive_intel(

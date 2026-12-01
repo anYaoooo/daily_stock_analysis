@@ -518,6 +518,47 @@ class MainScheduleModeTestCase(unittest.TestCase):
         send_alert.assert_called_once_with(args, monitor.run_once.return_value)
         run_full_analysis.assert_not_called()
 
+    def test_volatility_event_starts_reanalysis_before_entry_confirmation(self) -> None:
+        args = self._make_args(schedule=True)
+        config = self._make_config(schedule_enabled=False, btc_volatility_monitor_enabled=True)
+        monitor = MagicMock()
+        monitor.run_once.return_value = {
+            "triggered": 0,
+            "event_detected": 1,
+            "reason": "awaiting_confirmation",
+            "trigger_reason": "volatility_spike",
+            "direction": "up",
+            "trade_direction": "long",
+            "price": 86000,
+            "baseline_price": 85000,
+            "change_pct": 1.17,
+            "threshold_pct": 1.0,
+        }
+        scheduled_call = {}
+
+        def fake_run_with_schedule(task, schedule_time, run_immediately, background_tasks=None,
+                                   schedule_time_provider=None, schedule_mode="daily"):
+            scheduled_call["background_tasks"] = background_tasks or []
+
+        with patch("main.parse_arguments", return_value=args), \
+             patch("main.get_config", return_value=config), \
+             patch.object(main, "_reload_runtime_config", return_value=config), \
+             patch("main._build_schedule_time_provider", return_value=lambda: "08:00"), \
+             patch("main.setup_logging"), \
+             patch("main.run_full_analysis") as run_full_analysis, \
+             patch("main._send_btc_volatility_alert"), \
+             patch("src.services.btc_volatility_monitor.BTCVolatilityMonitor", return_value=monitor), \
+             patch("src.scheduler.run_with_schedule", side_effect=fake_run_with_schedule):
+            self.assertEqual(main.main(), 0)
+            scheduled_call["background_tasks"][1]["task"]()
+            scheduled_call["background_tasks"][2]["task"]()
+
+        run_full_analysis.assert_called_once()
+        self.assertEqual(
+            run_full_analysis.call_args.kwargs["trigger_context"]["trigger_reason"],
+            "volatility_spike",
+        )
+
     def test_liquidity_sweep_starts_state_analysis_without_counting_as_entry(self) -> None:
         args = self._make_args(schedule=True)
         config = self._make_config(

@@ -17,6 +17,7 @@ A股自选股智能分析系统 - 通知层
 from __future__ import annotations
 
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -54,6 +55,8 @@ from src.utils.sanitize import sanitize_diagnostic_text
 from src.utils.data_processing import normalize_model_used
 from src.utils.sniper_points import extract_directional_strategy_plans, parse_sniper_value
 from src.utils.battle_plan_report import (
+    describe_btc_execution,
+    describe_btc_hourly_range,
     render_directional_plan_overview,
     render_intraday_plan_detail,
 )
@@ -1840,6 +1843,86 @@ class NotificationService(
 
         return "\n".join(lines)
 
+    def generate_btc_push(self, result: AnalysisResult) -> str:
+        """Render the BTC trade levels for external notification channels."""
+        language = self._get_report_language(result)
+        chinese = language == "zh"
+        timeframe = self._get_analysis_timeframe_label(result, language)
+        plans = extract_directional_strategy_plans(result)
+        hourly = normalize_analysis_mode(getattr(result, "analysis_mode", "daily")) == "hourly"
+        plan_keys = ("intraday_plan",) if hourly else ("long_plan", "short_plan")
+        direction_labels = {
+            "long": "多单" if chinese else "Long",
+            "short": "空单" if chinese else "Short",
+        }
+        lines = [f"**BTC {timeframe} · USDT**"]
+        for key in plan_keys:
+            plan = plans.get(key)
+            if not plan:
+                continue
+
+            direction = str(plan.get("direction") or "").strip().lower()
+            blocked = str(plan.get("validation_status") or "").strip().lower() == "failed"
+            waiting = blocked or self._btc_plan_is_waiting(plan)
+            execution = describe_btc_execution(plan, hourly=hourly, chinese=chinese)
+            ladder = plan.get("execution_ladder")
+            side = direction_labels.get(direction) if hourly else direction_labels[key.split("_", 1)[0]]
+            if blocked:
+                status = "不可执行" if chinese else "Blocked"
+            elif waiting:
+                status = "观望" if chinese else "Wait"
+            elif not execution and isinstance(ladder, dict) and ladder.get("current_action") == "trial":
+                status = "试仓条件已满足" if chinese else "Trial conditions met"
+            else:
+                status = "待触发" if chinese else "Conditional"
+            lines.append(f"**{' · '.join(filter(None, (side, status)))}**")
+            publication_price = self._btc_publication_price(plan)
+            if publication_price:
+                lines.append(f"{'发布复核价' if chinese else 'Price at publication check'} {publication_price}")
+            market_range = describe_btc_hourly_range(plan)
+            if market_range:
+                lines.append(f"{'近 6 根小时线区间' if chinese else 'Prior six-hour range'} {market_range}")
+
+            if chinese:
+                price_labels = ("观察", "失效", "目标") if waiting else ("入场参考", "止损", "止盈")
+            else:
+                price_labels = ("Watch", "Invalidation", "Target") if waiting else ("Entry reference", "Stop", "Target")
+            points = [parse_sniper_value(plan.get(field)) for field in ("entry_price", "stop_loss", "take_profit")]
+            levels = [
+                f"{label} {price:,.2f}".rstrip("0").rstrip(".")
+                for label, price in zip(price_labels, points)
+                if price is not None and math.isfinite(price)
+            ]
+            if levels:
+                lines.append(" · ".join(levels))
+            entry, stop, target = points
+            if waiting and all(price is not None and math.isfinite(price) for price in points):
+                if stop < entry < target or target < entry < stop:
+                    reward_risk = abs(target - entry) / abs(entry - stop)
+                    lines.append(f"{'毛风险收益比' if chinese else 'Gross risk/reward'} 1:{reward_risk:.2f}")
+
+            if waiting:
+                detail = plan.get("no_trade_reason") or plan.get("validation_note")
+                label = "原因" if chinese else "Reason"
+                if not detail and not blocked:
+                    detail = plan.get("trigger_condition")
+                    label = "观察条件" if chinese else "Watch condition"
+            elif execution:
+                lines.extend(execution)
+                continue
+            else:
+                detail = plan.get("trigger_condition")
+                label = "触发" if chinese else "Trigger"
+            detail = self._clean_btc_plan_text(detail)
+            if len(detail) <= 60 and detail:
+                lines.append(f"{label} {detail}")
+            elif detail or not waiting:
+                lines.append(f"{label} {'见完整报告' if chinese else 'see full report'}")
+
+        if len(lines) == 1:
+            lines.append("暂无计划" if chinese else "No plan")
+        return "\n".join(lines)
+
     def _generate_btc_single_stock_report(
         self,
         result: AnalysisResult,
@@ -1861,6 +1944,14 @@ class NotificationService(
         if intraday_waiting:
             strategy_heading = "行情状态"
             advice = "行情已触发，等待明确价格确认" if report_language == "zh" else "Market move detected; wait for the stated price confirmation"
+            if intraday.get("trigger_execution_state") == "analysis_unavailable":
+                advice = "本轮仅记录波动事件" if report_language == "zh" else "Volatility event recorded"
+            elif intraday.get("trigger_execution_state") == "publication_blocked":
+                advice = "原计划已撤销，等待重新评估" if report_language == "zh" else "Plan cancelled; wait for reassessment"
+            elif describe_btc_hourly_range(intraday):
+                advice = "区间观望，暂无可执行入场" if report_language == "zh" else "Watching the range without an actionable entry"
+        elif is_hourly and intraday and describe_btc_execution(intraday, hourly=True):
+            advice = "按下方条件等待触发" if report_language == "zh" else "Wait for the conditions below"
 
         lines = [
             f"## {signal_emoji} {stock_name} ({result.code}) {timeframe_label}分析",
@@ -1917,9 +2008,17 @@ class NotificationService(
         direction = cls._btc_plan_direction_label(plan.get("direction"), title)
         no_trade_reason = cls._clean_btc_plan_text(plan.get("no_trade_reason"))
         is_waiting = cls._btc_plan_is_waiting(plan)
-        lines.append(f"**状态：{'等待条件' if is_waiting else '可执行计划'}**")
-        lines.append("")
         validation_status = str(plan.get("validation_status") or "").strip().lower()
+        execution = describe_btc_execution(plan, hourly="小时线" in title)
+        if validation_status == "failed":
+            status = "不可执行"
+        elif is_waiting:
+            status = "等待条件"
+        elif execution:
+            status = "待触发"
+        else:
+            status = "缺少可回测条件"
+        lines.extend([f"**状态：{status}**", ""])
         validation_label = {
             "passed": "✅ 校验通过",
             "failed": "⚠️ 未通过执行校验",
@@ -1932,19 +2031,27 @@ class NotificationService(
                 if validation_note:
                     lines.append(f"- 校验说明：{validation_note}")
             lines.append("")
-        lines.append("**核心点位**")
-        lines.append(f"- 方向：**{direction}**")
-        for label, key in (("入场", "entry_price"), ("止损", "stop_loss"), ("止盈", "take_profit")):
-            price = cls._format_btc_plan_price(plan.get(key))
-            lines.append(f"- {label}：**{price}**")
+        point_labels = ("观察位", "失效位", "目标") if is_waiting or validation_status == "failed" else (
+            "入场参考" if execution else "入场", "止损", "止盈",
+        )
+        points = list(zip(point_labels, ("entry_price", "stop_loss", "take_profit")))
+        if any(plan.get(key) is not None for _, key in points) or not is_waiting:
+            lines.append("**核心点位**")
+            lines.append(f"- 方向：**{direction}**")
+            for label, key in points:
+                price = cls._format_btc_plan_price(plan.get(key))
+                if price != "--":
+                    lines.append(f"- {label}：**{price}**")
 
         details = [
-            ("入场区间", plan.get("entry_zone")),
-            ("触发条件", plan.get("trigger_condition")),
+            ("发布复核价", cls._btc_publication_price(plan)),
+            ("近 6 根小时线区间", describe_btc_hourly_range(plan)),
+            ("参考区间", plan.get("entry_zone")),
+            ("触发条件", None if execution else plan.get("trigger_condition")),
             ("失效条件", plan.get("invalid_condition") or plan.get("invalidation")),
             ("日线约束", plan.get("daily_constraint")),
             ("风险收益比", plan.get("risk_reward")),
-            ("仓位建议", plan.get("position_hint")),
+            ("仓位建议", None if is_waiting and describe_btc_hourly_range(plan) else plan.get("position_hint")),
             ("置信度", plan.get("confidence")),
             ("等待原因", no_trade_reason),
             ("计划依据", plan.get("reason")),
@@ -1954,8 +2061,9 @@ class NotificationService(
             for label, value in details
             if cls._clean_btc_plan_text(value)
         ]
-        if cleaned_details:
+        if cleaned_details or execution:
             lines.extend(["", "**执行条件**"])
+            lines.extend(f"- {detail}" for detail in execution)
             lines.extend(f"- {label}：{value}" for label, value in cleaned_details)
         lines.append("")
 
@@ -1977,6 +2085,14 @@ class NotificationService(
         if normalized in {"wait", "none", "neutral", "flat"}:
             return "观望"
         return str(value).strip() if value is not None and str(value).strip() else "观望"
+
+    @staticmethod
+    def _btc_publication_price(plan: Dict[str, Any]) -> str:
+        check = plan.get("publication_check")
+        if not isinstance(check, dict) or check.get("reason") == "quote_unavailable_or_stale":
+            return ""
+        price = parse_sniper_value(check.get("price"))
+        return f"{price:,.2f} USDT" if price is not None and math.isfinite(price) else ""
 
     @staticmethod
     def _format_btc_plan_price(value: Any) -> str:
@@ -2739,7 +2855,8 @@ def send_daily_report(results: List[AnalysisResult]) -> bool:
     service.save_report_to_file(report)
     
     # 推送到配置的渠道（自动识别）
-    return service.send(report)
+    btc_result = service._single_btc_result(results)
+    return service.send(service.generate_btc_push(btc_result) if btc_result else report)
 
 
 if __name__ == "__main__":

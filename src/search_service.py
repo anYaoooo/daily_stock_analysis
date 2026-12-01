@@ -14,6 +14,8 @@ A股自选股智能分析系统 - 搜索服务模块
 import logging
 import html
 import re
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, wait
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -38,10 +40,6 @@ from src.config import (
     NEWS_STRATEGY_WINDOWS,
     normalize_news_strategy_profile,
     resolve_news_window_days,
-)
-from src.services.cryptopanic_news_service import (
-    CryptoPanicNewsItem,
-    CryptoPanicNewsService,
 )
 from src.services.run_diagnostics import record_provider_run, record_provider_run_started
 
@@ -1945,6 +1943,13 @@ class SearchService:
     FUTURE_TOLERANCE_DAYS = 1
     ANALYTICAL_INTEL_LOOKBACK_DAYS = 180
     ANALYTICAL_INTEL_DIMENSIONS = {"market_analysis", "earnings"}
+    CRYPTO_RSS_FEEDS = (
+        ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
+        ("Cointelegraph", "https://cointelegraph.com/rss"),
+        ("Decrypt", "https://decrypt.co/feed"),
+        ("Bitcoin Magazine", "https://bitcoinmagazine.com/.rss/full/"),
+    )
+    CRYPTO_RSS_TIMEOUT_SECONDS = 3
     _CHINESE_TEXT_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
     _US_STOCK_RE = re.compile(r"^[A-Za-z]{1,5}(\.[A-Za-z])?$")
     _DIRECT_NEWS_CATEGORY = "direct_company_news"
@@ -2082,12 +2087,6 @@ class SearchService:
         searxng_public_instances_enabled: bool = True,
         news_max_age_days: int = 3,
         news_strategy_profile: str = "short",
-        cryptopanic_chroma_path: Optional[str] = None,
-        cryptopanic_chroma_collection: str = "cryptopanic_news",
-        cryptopanic_opencli_path: Optional[str] = None,
-        cryptopanic_refresh_interval_seconds: int = 900,
-        cryptopanic_max_age_hours: int = 24,
-        cryptopanic_news_service: Optional[CryptoPanicNewsService] = None,
     ):
         """
         初始化搜索服务
@@ -2104,13 +2103,6 @@ class SearchService:
             news_strategy_profile: 新闻窗口策略档位（ultra_short/short/medium/long）
         """
         self._providers: List[BaseSearchProvider] = []
-        self._cryptopanic_news_service = cryptopanic_news_service or CryptoPanicNewsService(
-            chroma_path=cryptopanic_chroma_path or None,
-            collection_name=cryptopanic_chroma_collection,
-            opencli_path=cryptopanic_opencli_path or None,
-            max_age_hours=cryptopanic_max_age_hours,
-            refresh_interval_seconds=cryptopanic_refresh_interval_seconds,
-        )
         self.news_max_age_days = max(1, news_max_age_days)
         raw_profile = (news_strategy_profile or "short").strip().lower()
         self.news_strategy_profile = normalize_news_strategy_profile(news_strategy_profile)
@@ -2167,7 +2159,7 @@ class SearchService:
                 logger.info("已启用 SearXNG 公共实例自动发现模式")
 
         if not self._providers:
-            logger.warning("未配置任何搜索能力，新闻搜索功能将不可用")
+            logger.info("未配置网页搜索引擎，BTC 最新消息使用公开 RSS")
 
         # In-memory search result cache: {cache_key: (timestamp, SearchResponse)}
         self._cache: Dict[str, Tuple[float, 'SearchResponse']] = {}
@@ -2250,82 +2242,141 @@ class SearchService:
         text = re.sub(r"\s+", " ", text).strip()
         return text[:max_length]
 
-    @staticmethod
-    def _cryptopanic_item_to_search_result(item: CryptoPanicNewsItem) -> SearchResult:
-        coins = ",".join(item.coins)
-        snippet_parts = []
-        if item.time_ago:
-            snippet_parts.append(f"CryptoPanic: {item.time_ago}")
-        if coins:
-            snippet_parts.append(f"Coins: {coins}")
-        snippet = "；".join(snippet_parts) or item.title
-        return SearchResult(
-            title=item.title,
-            snippet=snippet,
-            url="https://cryptopanic.com/",
-            source=item.source or "CryptoPanic",
-            published_date=item.fetch_time or item.time_ago or None,
-        )
+    @classmethod
+    def _xml_child_text(cls, node: ET.Element, names: Tuple[str, ...]) -> str:
+        """Fetch direct child text while ignoring XML namespaces."""
+        for child in list(node):
+            local_name = child.tag.rsplit("}", 1)[-1].lower()
+            if local_name in names:
+                return cls._strip_markup(child.text, max_length=800)
+        return ""
 
-    def _search_cryptopanic_news(
-        self,
+    @classmethod
+    def _xml_child_attr(cls, node: ET.Element, child_name: str, attr_name: str) -> str:
+        """Fetch an attribute from a direct child while ignoring XML namespaces."""
+        for child in list(node):
+            local_name = child.tag.rsplit("}", 1)[-1].lower()
+            if local_name == child_name:
+                return (child.attrib.get(attr_name) or "").strip()
+        return ""
+
+    @classmethod
+    def _crypto_rss_item_matches(cls, item: SearchResult, stock_code: str, stock_name: str) -> bool:
+        terms = cls._crypto_news_identity_terms(stock_code, stock_name)
+        haystack = " ".join([item.title or "", item.snippet or "", item.url or ""])
+        return any(cls._contains_identity_term(haystack, term) for term in terms)
+
+    @classmethod
+    def _parse_crypto_rss_entries(
+        cls,
+        xml_text: bytes,
         *,
+        source_name: str,
         stock_code: str,
         stock_name: str,
-        max_results: int,
+    ) -> List[SearchResult]:
+        try:
+            root = ET.fromstring(xml_text)
+        except ET.ParseError as exc:
+            logger.debug("[CryptoRSS] %s RSS 解析失败: %s", source_name, exc)
+            return []
+
+        entries = [
+            node
+            for node in root.iter()
+            if node.tag.rsplit("}", 1)[-1].lower() in {"item", "entry"}
+        ]
+        results: List[SearchResult] = []
+        for entry in entries:
+            title = cls._xml_child_text(entry, ("title",))
+            link = cls._xml_child_text(entry, ("link",))
+            if not link:
+                link = cls._xml_child_attr(entry, "link", "href")
+            snippet = cls._xml_child_text(entry, ("description", "summary", "content", "encoded"))
+            published = cls._xml_child_text(entry, ("pubdate", "published", "updated"))
+
+            if not title or not re.match(r"^https?://[^/\s]+", link, flags=re.I):
+                continue
+            result = SearchResult(
+                title=title,
+                snippet=snippet,
+                url=link,
+                source=source_name,
+                published_date=published or None,
+            )
+            if not cls._crypto_rss_item_matches(result, stock_code, stock_name):
+                continue
+            results.append(result)
+        return results
+
+    def _fetch_crypto_rss_feed(self, source: str, url: str, stock_code: str, stock_name: str) -> List[SearchResult]:
+        response = requests.get(
+            url,
+            headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"},
+            timeout=self.CRYPTO_RSS_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return self._parse_crypto_rss_entries(
+            response.content, source_name=source, stock_code=stock_code, stock_name=stock_name,
+        )
+
+    def _search_crypto_rss_news(
+        self, stock_code: str, stock_name: str, query: str, max_results: int, search_days: int,
     ) -> SearchResponse:
         started_at = time.monotonic()
-        query = self._crypto_stock_news_query(stock_code, stock_name)
+        executor = ThreadPoolExecutor(max_workers=len(self.CRYPTO_RSS_FEEDS), thread_name_prefix="crypto-rss")
         try:
-            result = self._cryptopanic_news_service.get_latest_news(
-                coin="BTC",
-                limit=max_results,
-            )
-        except Exception as exc:
-            result = None
-            error_message = str(exc)
-        else:
-            error_message = result.error_message
+            futures = {
+                executor.submit(self._fetch_crypto_rss_feed, source, url, stock_code, stock_name): source
+                for source, url in self.CRYPTO_RSS_FEEDS
+            }
+            done, _ = wait(futures, timeout=self.CRYPTO_RSS_TIMEOUT_SECONDS + 1)
+            collected: List[SearchResult] = []
+            for future, source in futures.items():
+                if future not in done:
+                    logger.debug("[CryptoRSS] %s 获取超时", source)
+                    continue
+                try:
+                    collected.extend(future.result())
+                except requests.RequestException as exc:
+                    logger.debug("[CryptoRSS] %s 获取失败: %s", source, exc)
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
-        if result and result.items:
-            provider = result.provider
-            response = SearchResponse(
-                query=query,
-                results=[
-                    self._cryptopanic_item_to_search_result(item)
-                    for item in result.items[:max_results]
-                ],
-                provider=provider,
-                success=True,
-                search_time=round(time.monotonic() - started_at, 3),
-            )
-            self._record_news_search_run(
-                provider=provider,
-                operation="cryptopanic_news",
-                success=True,
-                latency_ms=self._elapsed_ms(started_at),
-                record_count=len(response.results),
-                cache_hit=bool(result.cache_used),
-            )
-            return response
-
+        provider = "CryptoRSS"
+        scope = f"{stock_code}:{provider}"
+        raw = SearchResponse(query=query, results=collected, provider=provider, success=bool(collected))
+        filtered = self._filter_news_response(
+            raw, search_days=search_days, max_results=len(collected), log_scope=scope,
+        )
+        unique_results: List[SearchResult] = []
+        seen_urls: set[str] = set()
+        seen_titles: set[str] = set()
+        for item in sorted(filtered.results, key=lambda item: item.published_date or "", reverse=True):
+            url = item.url.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+            title = item.title.casefold()
+            if url in seen_urls or title in seen_titles:
+                continue
+            seen_urls.add(url)
+            seen_titles.add(title)
+            unique_results.append(item)
+        filtered.results = unique_results
+        ranked = self._rank_news_response(
+            filtered, stock_code=stock_code, stock_name=stock_name, prefer_chinese=False,
+            max_results=len(filtered.results), log_scope=scope,
+        )
+        admitted = self._filter_ranked_news_for_context(ranked, log_scope=scope)
+        response = self._limit_search_response(admitted, max_results=max_results)
+        response.success = bool(response.results)
+        response.search_time = round(time.monotonic() - started_at, 3)
+        if not response.success:
+            response.error_message = "公开 RSS 未返回近期 BTC 资讯"
         self._record_news_search_run(
-            provider="CryptoPanic",
-            operation="cryptopanic_news",
-            success=False,
-            latency_ms=self._elapsed_ms(started_at),
-            record_count=0,
-            error_type="NoCryptoPanicNews",
-            error_message=error_message or "CryptoPanic 抓取失败且 ChromaDB 无可用缓存",
+            provider=provider, operation="crypto_rss_news", success=response.success,
+            latency_ms=self._elapsed_ms(started_at), record_count=len(response.results),
+            error_type=None if response.success else "NoUsableNews", error_message=response.error_message,
         )
-        return SearchResponse(
-            query=query,
-            results=[],
-            provider="CryptoPanic",
-            success=False,
-            error_message=error_message or "CryptoPanic 抓取失败且 ChromaDB 无可用缓存",
-            search_time=round(time.monotonic() - started_at, 3),
-        )
+        return response
 
     @classmethod
     def _is_us_stock(cls, stock_code: str) -> bool:
@@ -3660,20 +3711,15 @@ class SearchService:
                 )
                 return cached
 
-        if is_crypto:
-            try:
-                crypto_response = self._search_cryptopanic_news(
-                    stock_code=stock_code,
-                    stock_name=stock_name,
-                    max_results=max_results,
-                )
-                self._put_cache(cache_key, crypto_response)
-                return crypto_response
-            finally:
-                if cache_owner and cache_event is not None:
-                    self._release_cache_fill(cache_key, cache_event)
-
         try:
+            if is_crypto and not focus_keywords:
+                rss_response = self._search_crypto_rss_news(
+                    stock_code, stock_name, query, max_results, search_days,
+                )
+                if rss_response.success:
+                    self._put_cache(cache_key, rss_response)
+                    return rss_response
+
             # 依次尝试各个搜索引擎（若过滤后为空，继续尝试下一引擎）
             had_provider_success = False
             best_ranked_response: Optional[SearchResponse] = None
@@ -4499,19 +4545,6 @@ def get_search_service() -> SearchService:
                     searxng_public_instances_enabled=config.searxng_public_instances_enabled,
                     news_max_age_days=config.news_max_age_days,
                     news_strategy_profile=getattr(config, "news_strategy_profile", "short"),
-                    cryptopanic_chroma_path=getattr(config, "cryptopanic_chroma_path", "") or None,
-                    cryptopanic_chroma_collection=getattr(
-                        config,
-                        "cryptopanic_chroma_collection",
-                        "cryptopanic_news",
-                    ),
-                    cryptopanic_opencli_path=getattr(config, "cryptopanic_opencli_path", "") or None,
-                    cryptopanic_refresh_interval_seconds=getattr(
-                        config,
-                        "cryptopanic_refresh_interval_seconds",
-                        900,
-                    ),
-                    cryptopanic_max_age_hours=getattr(config, "cryptopanic_max_age_hours", 24),
                 )
     
     return _search_service

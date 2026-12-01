@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 from typing import Any, Iterable, Optional, Protocol, Sequence
 
 from src.schemas.crypto_instrument import resolve_crypto_instrument
@@ -402,6 +403,9 @@ class CryptoBacktestEngine:
                 config=config,
                 require_volume_gate=False,
             )
+            no_chase_price = entry.get("no_chase_price")
+            if cls.entry_beyond_no_chase_price(direction, fill_price, no_chase_price, config.slippage_bps):
+                fill_quality_errors.append("fill_beyond_no_chase_price")
             if fill_quality_errors:
                 missed_moves = cls._missed_move_metrics(
                     direction=direction,
@@ -679,6 +683,18 @@ class CryptoBacktestEngine:
             errors.append("confirmation_bars_out_of_range")
         if max_wait_bars < 1 or max_holding_bars < 1:
             errors.append("bar_limit_must_be_positive")
+        elif confirmation_bars > max_wait_bars:
+            errors.append("confirmation_exceeds_wait_window")
+
+        no_chase_price = entry.get("no_chase_price")
+        if no_chase_price is not None:
+            try:
+                no_chase_price = float(no_chase_price)
+                if not isfinite(no_chase_price) or no_chase_price <= 0:
+                    raise ValueError("no-chase price must be finite and positive")
+            except (TypeError, ValueError):
+                errors.append("invalid_no_chase_price")
+                no_chase_price = None
 
         normalized_contract = {
             "version": "btc-execution-v1",
@@ -698,7 +714,20 @@ class CryptoBacktestEngine:
                 "order_type": exit_order_type,
             },
         }
+        if no_chase_price is not None:
+            normalized_contract["entry"]["no_chase_price"] = no_chase_price
         return normalized_contract, errors
+
+    @staticmethod
+    def entry_beyond_no_chase_price(
+        direction: str, price: float, no_chase_price: Optional[float], slippage_bps: float,
+    ) -> bool:
+        if no_chase_price is None:
+            return False
+        slippage = max(float(slippage_bps), 0.0) / 10000.0
+        if direction == "long":
+            return price * (1 + slippage) > no_chase_price
+        return price * (1 - slippage) < no_chase_price
 
     @classmethod
     def _plan_quality_errors(

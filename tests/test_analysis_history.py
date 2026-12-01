@@ -208,8 +208,8 @@ class AnalysisHistoryTestCase(unittest.TestCase):
             self.assertEqual(row.stop_loss, 110.0)
             self.assertEqual(row.take_profit, 150.0)
 
-    def test_resolve_and_get_news_falls_back_to_btc_chroma_cache(self) -> None:
-        """BTC 历史报告没有 news_intel 落库时，从 ChromaDB 新闻缓存补充资讯动态。"""
+    def test_resolve_and_get_news_fetches_btc_news_when_no_articles_are_linked(self) -> None:
+        """BTC 历史报告没有 news_intel 落库时，在线获取资讯动态。"""
         result = AnalysisResult(
             code="BTC",
             name="Bitcoin",
@@ -218,7 +218,7 @@ class AnalysisHistoryTestCase(unittest.TestCase):
             operation_advice="观望",
             analysis_summary="BTC test",
         )
-        query_id = "query_btc_chroma_news_fallback"
+        query_id = "query_btc_online_news_fallback"
         saved = self.db.save_analysis_history(
             result=result,
             query_id=query_id,
@@ -230,27 +230,28 @@ class AnalysisHistoryTestCase(unittest.TestCase):
         self.assertGreater(saved, 0)
 
         fake_service = MagicMock()
-        fake_service.get_latest_news.return_value = SimpleNamespace(
-            items=[
+        fake_service.search_stock_news.return_value = SimpleNamespace(
+            success=True,
+            results=[
                 SimpleNamespace(
                     title="Bitcoin ETF flows improve",
-                    source="CryptoPanic",
-                    time_ago="12min",
+                    snippet="BTC ETF inflows picked up.",
+                    url="https://example.com/btc-etf",
                 )
             ]
         )
 
         with patch(
-            "src.services.cryptopanic_news_service.build_cryptopanic_news_service_from_env",
+            "src.search_service.get_search_service",
             return_value=fake_service,
         ):
             items = HistoryService(self.db).resolve_and_get_news(str(saved), limit=3)
 
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["title"], "Bitcoin ETF flows improve")
-        self.assertEqual(items[0]["snippet"], "CryptoPanic | 12min")
-        self.assertEqual(items[0]["url"], "")
-        fake_service.get_latest_news.assert_called_once_with(coin="BTC", limit=3)
+        self.assertEqual(items[0]["snippet"], "BTC ETF inflows picked up.")
+        self.assertEqual(items[0]["url"], "https://example.com/btc-etf")
+        fake_service.search_stock_news.assert_called_once_with("BTC", "Bitcoin", max_results=3)
 
     def test_save_analysis_history_persists_sniper_columns_via_shared_parser(self) -> None:
         """迁出 sniper parser 后历史狙击点位列仍按原规则保存。"""

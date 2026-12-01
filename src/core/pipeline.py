@@ -85,6 +85,7 @@ from src.core.trading_calendar import (
     is_market_open,
 )
 from data_provider.crypto_fetcher import is_crypto_code
+from src.core.btc_only import is_supported_btc_code
 from data_provider.crypto_derivatives_fetcher import CryptoDerivativesFetcher
 from data_provider.crypto_macro_fetcher import CryptoMacroContextFetcher
 from data_provider.us_index_mapping import is_us_stock_code
@@ -180,19 +181,6 @@ class StockAnalysisPipeline:
                 searxng_public_instances_enabled=self.config.searxng_public_instances_enabled,
                 news_max_age_days=self.config.news_max_age_days,
                 news_strategy_profile=getattr(self.config, "news_strategy_profile", "short"),
-                cryptopanic_chroma_path=getattr(self.config, "cryptopanic_chroma_path", "") or None,
-                cryptopanic_chroma_collection=getattr(
-                    self.config,
-                    "cryptopanic_chroma_collection",
-                    "cryptopanic_news",
-                ),
-                cryptopanic_opencli_path=getattr(self.config, "cryptopanic_opencli_path", "") or None,
-                cryptopanic_refresh_interval_seconds=getattr(
-                    self.config,
-                    "cryptopanic_refresh_interval_seconds",
-                    900,
-                ),
-                cryptopanic_max_age_hours=getattr(self.config, "cryptopanic_max_age_hours", 24),
             )
         except Exception as exc:
             logger.warning("搜索服务初始化失败，将以无搜索模式运行: %s", exc, exc_info=True)
@@ -214,7 +202,7 @@ class StockAnalysisPipeline:
         elif self.search_service.is_available:
             logger.info("搜索服务已启用")
         else:
-            logger.warning("搜索服务未启用（未配置搜索能力）")
+            logger.info("未配置网页搜索引擎，BTC 最新消息使用公开 RSS")
 
         # 初始化社交舆情服务（仅美股，可选）
         try:
@@ -670,7 +658,9 @@ class StockAnalysisPipeline:
             news_context = None
             news_result_count: Optional[int] = None
             self._emit_progress(46, f"{stock_name}：正在检索新闻与舆情")
-            if self.search_service is not None and self.search_service.is_available:
+            if self.search_service is not None and (
+                self.search_service.is_available or is_crypto_code(code)
+            ):
                 logger.info(f"{stock_name}({code}) 开始多维度情报搜索...")
 
                 # 使用多维度搜索（最多5次搜索）
@@ -1382,7 +1372,9 @@ class StockAnalysisPipeline:
 
             news_result_count: Optional[int] = None
             news_intel_prefetched = False
-            if self.search_service is not None and self.search_service.is_available:
+            if self.search_service is not None and (
+                self.search_service.is_available or is_crypto_code(code)
+            ):
                 try:
                     logger.info(f"[{code}] Agent mode: prefetching news intelligence...")
                     intel_results = self.search_service.search_comprehensive_intel(
@@ -1588,7 +1580,7 @@ class StockAnalysisPipeline:
             if (
                 not news_intel_prefetched
                 and self.search_service is not None
-                and self.search_service.is_available
+                and (self.search_service.is_available or is_crypto_code(code))
             ):
                 try:
                     news_response = self.search_service.search_stock_news(
@@ -1704,6 +1696,7 @@ class StockAnalysisPipeline:
             now=datetime.now(timezone.utc),
             max_quote_age_seconds=getattr(self.config, "btc_volatility_monitor_ws_stale_seconds", 30),
             max_event_age_seconds=getattr(self.config, "btc_volatility_monitor_max_watch_minutes", 20) * 60,
+            slippage_bps=getattr(self.config, "crypto_backtest_slippage_bps", 2.0),
         )
 
     def _load_agent_analysis_context(self, code: str, stock_name: str) -> Dict[str, Any]:
@@ -2584,9 +2577,8 @@ class StockAnalysisPipeline:
         """Return the current trigger or a recent still-valid BTC entry signal.
 
         Scheduled hourly reports used to discard a monitor-confirmed entry and
-        rebuild a later trigger from indicators.  Reuse is intentionally
-        bounded to four hours and only accepts an explicit monitor entry signal
-        that has not crossed its frozen invalidation price.
+        rebuild a later trigger from indicators. Reuse requires a fresh provider
+        timestamp and a monitor entry signal inside its frozen price bounds.
         """
 
         current = getattr(self, "trigger_context", None)
@@ -2601,15 +2593,17 @@ class StockAnalysisPipeline:
             logger.debug("[%s] recent BTC trigger lookup failed: %s", code, exc)
             return None
 
-        now = datetime.now()
+        from src.services.btc_publication_guard import _number, _timestamp
+
+        now = datetime.now(timezone.utc)
+        max_age = timedelta(minutes=getattr(self.config, "btc_volatility_monitor_max_watch_minutes", 20))
+        clock_skew = timedelta(seconds=getattr(self.config, "btc_volatility_monitor_ws_stale_seconds", 30))
         for row in rows:
             created_at = getattr(row, "created_at", None)
             if not isinstance(created_at, datetime):
                 continue
-            if created_at.tzinfo is not None:
-                created_at = created_at.astimezone().replace(tzinfo=None)
-            age = now - created_at
-            if age < timedelta(0) or age > timedelta(hours=4):
+            age = now - created_at.astimezone(timezone.utc)
+            if age < -clock_skew or age > max_age:
                 continue
             raw_snapshot = getattr(row, "context_snapshot", None)
             if not raw_snapshot:
@@ -2627,6 +2621,9 @@ class StockAnalysisPipeline:
             if str(trigger.get("trigger_source") or "").strip().lower() != "btc_volatility":
                 continue
             if str(trigger.get("trigger_reason") or "").strip().lower() != "entry_signal":
+                continue
+            event_at = _timestamp(trigger.get("provider_timestamp"))
+            if event_at is None or not -clock_skew <= now - event_at <= max_age:
                 continue
             direction = str(trigger.get("trade_direction") or "").strip().lower()
             if direction not in {"long", "short"}:
@@ -2648,6 +2645,12 @@ class StockAnalysisPipeline:
                     direction == "short" and signal_price >= invalidation
                 ):
                     continue
+            no_chase = _number(trigger.get("no_chase_price"))
+            if no_chase is not None and signal_price is not None and (
+                (direction == "long" and signal_price > no_chase) or
+                (direction == "short" and signal_price < no_chase)
+            ):
+                continue
             inherited = dict(trigger)
             if signal_price is not None:
                 inherited["current_price"] = signal_price
@@ -3057,6 +3060,18 @@ class StockAnalysisPipeline:
             if current_time is not None:
                 analyze_kwargs["current_time"] = current_time
             result = self.analyze_stock(code, report_type, **analyze_kwargs)
+
+            # Keep an auditable observation if analysis fails during a BTC volatility event.
+            if (
+                (result is None or not result.success)
+                and is_crypto_code(code)
+                and str(getattr(self, "analysis_mode", "daily")).lower() == "hourly"
+                and isinstance(getattr(self, "trigger_context", None), dict)
+                and str(self.trigger_context.get("trigger_source") or "").lower() == "btc_volatility"
+            ):
+                result = self._save_btc_event_observation(
+                    result, code=code, query_id=effective_query_id, report_type=report_type,
+                )
             
             if result and result.success:
                 logger.info(
@@ -3086,6 +3101,49 @@ class StockAnalysisPipeline:
             reset_run_diagnostic_context(diag_token)
             reset_frozen_target_date(token)
     
+    def _save_btc_event_observation(
+        self, failed_result: Optional[AnalysisResult], *, code: str, query_id: str, report_type: ReportType,
+    ) -> AnalysisResult:
+        """Persist an event report with no simulated position when analysis is unavailable."""
+        language = normalize_report_language(getattr(self.config, "report_language", "zh"))
+        advice = "观望" if language == "zh" else "Wait"
+        note = (
+            "检测到 BTC 波动，分析未完成，本轮观望，等待重新评估。"
+            if language == "zh" else "BTC volatility detected. Analysis is unavailable. Wait for a fresh assessment."
+        )
+        result = AnalysisResult(
+            code=code, name=getattr(failed_result, "name", None) or "Bitcoin", sentiment_score=50,
+            trend_prediction="未评估" if language == "zh" else "Not assessed",
+            operation_advice=advice, confidence_level="低" if language == "zh" else "Low",
+            report_language=language, analysis_mode="hourly",
+            analysis_timeframe="小时线" if language == "zh" else "Hourly",
+            action="watch", action_label=advice, analysis_summary=note,
+            query_id=query_id, data_sources="btc_volatility_event:fallback",
+            dashboard={
+                "core_conclusion": {"one_sentence": note},
+                "battle_plan": {"intraday_plan": {
+                    "plan_type": "intraday", "enabled": False, "direction": "wait",
+                    "validation_status": "skipped", "no_trade_reason": note,
+                    "trigger_execution_state": "analysis_unavailable",
+                    "tradeability_status": "blocked", "tradeability_reasons": ["analysis_unavailable"],
+                }},
+            },
+        )
+        snapshot = self._build_context_snapshot(
+            enhanced_context={"trigger_context": self.trigger_context},
+            news_content=None, realtime_quote=None, chip_data=None,
+        )
+        result.diagnostic_context_snapshot = snapshot
+        history_id = self.db.save_analysis_history(
+            result=result, query_id=query_id, report_type=report_type.value, news_content=None,
+            context_snapshot=snapshot, save_snapshot=self.save_context_snapshot,
+        )
+        record_history_run(
+            report_saved=bool(history_id), metadata_saved=bool(history_id),
+            analysis_history_id=history_id or None,
+        )
+        return result
+
     def run(
         self,
         stock_codes: Optional[List[str]] = None,
@@ -3293,7 +3351,9 @@ class StockAnalysisPipeline:
 
         with notify_lock:
             try:
-                if report_type == ReportType.FULL:
+                if is_supported_btc_code(stock_code):
+                    report_content = self.notifier.generate_btc_push(result)
+                elif report_type == ReportType.FULL:
                     report_content = self.notifier.generate_dashboard_report([result])
                     logger.info(f"[{stock_code}] 使用完整报告格式")
                 elif report_type == ReportType.BRIEF:
@@ -3381,8 +3441,7 @@ class StockAnalysisPipeline:
         noise_decision = None
         noise_finalized = False
         try:
-            logger.info("生成决策仪表盘日报...")
-            report = self._generate_aggregate_report(results, report_type)
+            btc_push = len(results) == 1 and is_supported_btc_code(getattr(results[0], "code", ""))
             
             # 跳过推送（单股推送模式 / 合并模式：报告已由 _save_local_report 保存）
             if skip_push:
@@ -3406,6 +3465,10 @@ class StockAnalysisPipeline:
             
             # 推送通知
             if self.notifier.is_available():
+                report = (
+                    self.notifier.generate_btc_push(results[0])
+                    if btc_push else self._generate_aggregate_report(results, report_type)
+                )
                 channels = self.notifier.get_available_channels()
                 channels = self.notifier.get_channels_for_route("report", channels=channels)
 
@@ -3543,7 +3606,9 @@ class StockAnalysisPipeline:
                 wechat_success = False
                 if NotificationChannel.WECHAT in channels:
                     def _send_wechat_report() -> bool:
-                        if report_type == ReportType.BRIEF:
+                        if btc_push:
+                            dashboard_content = report
+                        elif report_type == ReportType.BRIEF:
                             dashboard_content = self.notifier.generate_brief_report(results)
                         else:
                             dashboard_content = self.notifier.generate_wechat_dashboard(results)
@@ -3636,7 +3701,9 @@ class StockAnalysisPipeline:
                                     group_results=group_results,
                                     receivers=receivers,
                                 ) -> bool:
-                                    grp_report = self._generate_aggregate_report(group_results, report_type)
+                                    grp_report = (
+                                        report if btc_push else self._generate_aggregate_report(group_results, report_type)
+                                    )
                                     grp_image_bytes = None
                                     if channel.value in self.notifier._markdown_to_image_channels:
                                         grp_image_bytes = markdown_to_image(

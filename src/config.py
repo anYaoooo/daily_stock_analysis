@@ -696,8 +696,6 @@ class Config:
     serpapi_keys: List[str] = field(default_factory=list)  # SerpAPI Keys
     searxng_base_urls: List[str] = field(default_factory=list)  # SearXNG instance URLs (self-hosted, no quota)
     searxng_public_instances_enabled: bool = True  # Auto-discover public SearXNG instances when base URLs are absent
-    cryptopanic_api_token: Optional[str] = None  # CryptoPanic API token for crypto news
-    cryptopanic_opencli_enabled: bool = False  # Optional local OpenCLI browser fallback for CryptoPanic
 
     # === Social Sentiment (US stocks only, api.adanos.org) ===
     social_sentiment_api_key: Optional[str] = None
@@ -706,11 +704,6 @@ class Config:
     # === 新闻与分析筛选配置 ===
     news_max_age_days: int = 3   # 新闻最大时效（天）
     news_strategy_profile: str = "short"  # 新闻窗口策略档位：ultra_short/short/medium/long
-    cryptopanic_chroma_path: str = ""
-    cryptopanic_chroma_collection: str = "cryptopanic_news"
-    cryptopanic_opencli_path: str = ""
-    cryptopanic_refresh_interval_seconds: int = 900
-    cryptopanic_max_age_hours: int = 24
     bias_threshold: float = 5.0  # 乖离率阈值（%），超过此值提示不追高
 
     # === Agent 模式配置 ===
@@ -773,6 +766,8 @@ class Config:
     btc_volatility_monitor_entry_confirmation_pct: float = 0.2
     btc_volatility_monitor_invalidation_pct: float = 0.5
     btc_volatility_monitor_max_watch_minutes: int = 20
+    # Re-run hourly analysis when a volatility event is first detected.
+    btc_volatility_monitor_analyze_on_event: bool = True
     btc_volatility_monitor_adaptive_threshold_enabled: bool = False  # scale thresholds with recent realized volatility
     btc_volatility_monitor_adaptive_k: float = 2.5  # threshold = clamp(k * sigma * sqrt(window/dt), min, max)
     btc_volatility_monitor_adaptive_min_pct: float = 0.4
@@ -1413,11 +1408,6 @@ class Config:
             os.getenv('SEARXNG_PUBLIC_INSTANCES_ENABLED'),
             default=True,
         )
-        cryptopanic_api_token = os.getenv('CRYPTOPANIC_API_TOKEN') or None
-        cryptopanic_opencli_enabled = parse_env_bool(
-            os.getenv('CRYPTOPANIC_OPENCLI_ENABLED'),
-            default=False,
-        )
 
         # 企微消息类型与最大字节数逻辑
         wechat_msg_type = os.getenv('WECHAT_MSG_TYPE', 'markdown')
@@ -1537,31 +1527,11 @@ class Config:
             serpapi_keys=serpapi_keys,
             searxng_base_urls=searxng_base_urls,
             searxng_public_instances_enabled=searxng_public_instances_enabled,
-            cryptopanic_api_token=cryptopanic_api_token,
-            cryptopanic_opencli_enabled=cryptopanic_opencli_enabled,
             social_sentiment_api_key=os.getenv('SOCIAL_SENTIMENT_API_KEY') or None,
             social_sentiment_api_url=os.getenv('SOCIAL_SENTIMENT_API_URL', 'https://api.adanos.org').rstrip('/'),
             news_max_age_days=parse_env_int(os.getenv('NEWS_MAX_AGE_DAYS'), 3, field_name='NEWS_MAX_AGE_DAYS', minimum=1),
             news_strategy_profile=cls._parse_news_strategy_profile(
                 os.getenv('NEWS_STRATEGY_PROFILE', 'short')
-            ),
-            cryptopanic_chroma_path=os.getenv('CRYPTOPANIC_CHROMA_PATH', '').strip(),
-            cryptopanic_chroma_collection=(
-                os.getenv('CRYPTOPANIC_CHROMA_COLLECTION', 'cryptopanic_news').strip()
-                or 'cryptopanic_news'
-            ),
-            cryptopanic_opencli_path=os.getenv('CRYPTOPANIC_OPENCLI_PATH', '').strip(),
-            cryptopanic_refresh_interval_seconds=parse_env_int(
-                os.getenv('CRYPTOPANIC_REFRESH_INTERVAL_SECONDS'),
-                900,
-                field_name='CRYPTOPANIC_REFRESH_INTERVAL_SECONDS',
-                minimum=0,
-            ),
-            cryptopanic_max_age_hours=parse_env_int(
-                os.getenv('CRYPTOPANIC_MAX_AGE_HOURS'),
-                24,
-                field_name='CRYPTOPANIC_MAX_AGE_HOURS',
-                minimum=1,
             ),
             bias_threshold=parse_env_float(os.getenv('BIAS_THRESHOLD'), 5.0, field_name='BIAS_THRESHOLD', minimum=1.0),
             agent_litellm_model=agent_litellm_model,
@@ -1792,6 +1762,10 @@ class Config:
                 20,
                 field_name='BTC_VOLATILITY_MONITOR_MAX_WATCH_MINUTES',
                 minimum=1,
+            ),
+            btc_volatility_monitor_analyze_on_event=parse_env_bool(
+                os.getenv('BTC_VOLATILITY_MONITOR_ANALYZE_ON_EVENT'),
+                True,
             ),
             btc_volatility_monitor_adaptive_threshold_enabled=parse_env_bool(
                 os.getenv('BTC_VOLATILITY_MONITOR_ADAPTIVE_THRESHOLD_ENABLED'),

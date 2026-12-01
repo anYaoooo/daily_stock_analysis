@@ -777,6 +777,15 @@ class CryptoBacktestService:
 
         for plan in plans:
             guard_counterfactual_plan = self._guard_counterfactual_plan(plan)
+            if plan.direction == "wait" and plan.raw_plan.get("trigger_execution_state") == "analysis_unavailable":
+                evaluation = self._skipped_evaluation(plan, "no_trade_plan")
+                evaluation["diagnostics"]["no_trade_reason"] = self._no_trade_reason(plan)
+                counts["skipped"] += 1
+                results.append(self._build_result_model(
+                    analysis=analysis, plan=plan, evaluation=evaluation, engine_version=engine_version,
+                    evaluation_start=market_analysis_at, evaluation_end=market_analysis_at,
+                ))
+                continue
             window_plan = guard_counterfactual_plan or plan
             contract_window_bars = self._contract_window_bars(window_plan)
             normalized_contract, _contract_errors = CryptoBacktestEngine._validated_contract(
@@ -1018,13 +1027,16 @@ class CryptoBacktestService:
     @staticmethod
     def _analysis_mode_from_snapshot(analysis: AnalysisHistory) -> str:
         snapshot = parse_json_field(getattr(analysis, "context_snapshot", None))
-        if not isinstance(snapshot, dict):
-            return "daily"
+        snapshot = snapshot if isinstance(snapshot, dict) else {}
         mode = snapshot.get("analysis_mode")
         if not mode:
             enhanced_context = snapshot.get("enhanced_context")
             if isinstance(enhanced_context, dict):
                 mode = enhanced_context.get("analysis_mode")
+        if not mode:
+            raw = parse_json_field(getattr(analysis, "raw_result", None))
+            if isinstance(raw, dict):
+                mode = raw.get("analysis_mode")
         normalized = str(mode or "daily").strip().lower()
         return normalized if normalized in {"daily", "hourly"} else "daily"
 

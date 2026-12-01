@@ -31,7 +31,6 @@ PyYAML>=6.0                 # YAML parser for LITELLM_CONFIG support
 # Search/news dependencies
 tavily-python>=0.3.0        # Tavily Search API
 google-search-results>=2.4.0  # SerpAPI
-chromadb>=0.5.0             # Local CryptoPanic BTC news cache
 
 # Network requests
 requests>=2.31.0            # HTTP requests

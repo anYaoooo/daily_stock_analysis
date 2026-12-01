@@ -54,6 +54,7 @@ INTRADAY_PLAN_KEYS = (
     "invalidation",
     "invalid_condition",
     "daily_constraint",
+    "range_context",
     "risk_reward",
     "position_hint",
     "confidence",
@@ -246,6 +247,7 @@ def _normalize_intraday_plan(value: Any) -> Optional[Dict[str, Any]]:
             "execution_ladder",
             "selloff_rebound_control",
             "publication_check",
+            "range_context",
         } and isinstance(raw_value, Mapping):
             normalized[key] = dict(raw_value)
             continue

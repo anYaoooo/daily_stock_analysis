@@ -162,7 +162,7 @@ daily_stock_analysis/
 | `MINIMAX_API_KEYS` | [MiniMax](https://platform.minimax.io/) Coding Plan Web Search（结构化搜索结果） | 可选 |
 | `SEARXNG_BASE_URLS` | SearXNG 自建实例（无配额兜底，需在 settings.yml 启用 format: json）；留空时默认自动发现公共实例 | 可选 |
 | `SEARXNG_PUBLIC_INSTANCES_ENABLED` | 是否在 `SEARXNG_BASE_URLS` 为空时自动从 `searx.space` 获取公共实例（默认 `true`） | 可选 |
-| BTC CryptoPanic + ChromaDB | BTC 最新资讯由内置 CryptoPanic 抓取写入 ChromaDB；抓取失败时仅读取 ChromaDB 缓存，不再使用旧搜索/RSS 最新消息源 | 自动 |
+| BTC 在线资讯 | 默认从公开 RSS 获取近期 BTC 报道，RSS 无可用结果时尝试已启用的网页搜索。报告页优先显示分析时保存的资讯，无关联记录时在线获取 | 自动 |
 | `TUSHARE_TOKEN` | [Tushare Pro](https://tushare.pro/weborder/#/login?reg=834638 ) Token | 可选 |
 | `LONGBRIDGE_OAUTH_CLIENT_ID` | [Longbridge OpenAPI](https://open.longbridge.com/) OAuth client_id；留空且无 Legacy Access Token 时会兼容使用 `LONGBRIDGE_APP_KEY` | 可选 |
 | `LONGBRIDGE_OAUTH_TOKEN_CACHE_B64` | OAuth token 缓存文件的 base64 内容，供 GitHub Actions / Docker 等 headless 环境恢复 SDK token 缓存 | 可选 |
@@ -343,11 +343,6 @@ daily_stock_analysis/
 | `SEARXNG_PUBLIC_INSTANCES_ENABLED` | 是否在 `SEARXNG_BASE_URLS` 为空时自动从 `searx.space` 获取公共实例（默认 `true`） | 可选 |
 | `NEWS_STRATEGY_PROFILE` | 新闻策略窗口档位：`ultra_short`(1天)/`short`(3天)/`medium`(7天)/`long`(30天)；实际窗口取与 `NEWS_MAX_AGE_DAYS` 的最小值 | 默认 `short` |
 | `NEWS_MAX_AGE_DAYS` | 新闻最大时效（天），搜索时限制结果在近期内 | 默认 `3` |
-| `CRYPTOPANIC_CHROMA_PATH` | BTC CryptoPanic 新闻写入/读取的 ChromaDB 目录；留空默认使用本机 Hermes 历史目录 | 可选 |
-| `CRYPTOPANIC_CHROMA_COLLECTION` | BTC 新闻 ChromaDB collection 名称 | 默认 `cryptopanic_news` |
-| `CRYPTOPANIC_OPENCLI_PATH` | 已废弃：BTC 新闻运行时不再通过 OpenCLI 抓取，只读取 ChromaDB 缓存 | 可选 |
-| `CRYPTOPANIC_REFRESH_INTERVAL_SECONDS` | 已废弃：BTC 新闻运行时不再触发抓取节流，只读取 ChromaDB 缓存 | 默认 `900` |
-| `CRYPTOPANIC_MAX_AGE_HOURS` | ChromaDB 缓存新闻最大可用时长 | 默认 `24` |
 | `BIAS_THRESHOLD` | 乖离率阈值（%），超过提示不追高；强势趋势股自动放宽到 1.5 倍 | 默认 `5.0` |
 
 > 行为说明：搜索服务与社交舆情服务为可选增强链路。任一服务初始化失败时，系统会记录 warning 并降级为跳过该服务，仅影响对应环节，不会阻塞技术面主链路和主任务流。
@@ -1432,7 +1427,7 @@ BTC 计划在 P3 生命周期规则之上按“标的 + 周期”稳定归并：
 
 回测页会调用 `GET /api/v1/backtest/crypto/loss-review`，只读取当前回测引擎的已成交净亏损交易。复盘将亏损归入费用吞没毛利、止损/强平退出、方向判断失配或持有期内未达到目标，并返回实际成交、退出、费用、资金费和指标快照等证据，以及针对入场确认、目标位、持有期或成本门槛的改进建议。指标共同特征仅表示亏损样本中的出现频率，不是因果证明；没有与交易时点绑定的宏观或新闻证据时，接口会明确标记为不能归因外部因素。
 
-BTC 单标的分析完成后的完整报告推送使用 BTC 专用模板，不再发送通用股票决策仪表盘；正文只保留多空建议、日线多单计划、日线空单计划、小时线日内计划和技术分析。每个计划先逐行展示纯数值方向、入场、止损和止盈，再单独展示入场区间、触发、失效、风险收益比、仓位、置信度与等待原因，避免移动端表格错列或把关键点位埋在说明文字中。
+BTC 推送采用短消息。日线显示多空关键点位，小时线显示日内关键点位。每个计划包含状态、点位和简短触发条件或等待原因。观望时用观察、失效和目标标注候选点位，完整报告可在 Web、飞书云文档或本地查看。
 
 BTC 日线与小时线技术上下文会基于闭合收益率计算 `btc-ewma-vol-v1` 下一根波动 sigma、历史分位和波动状态。该模型只控制风险，不预测方向：`elevated` 与 `extreme` 状态会在 LLM 输出后由确定性覆盖层把计划仓位乘数上限分别限制为 50% 和 25%，不会自动修改方向、入场价、止损价或启用真实交易。该上限会被回测仓位计算实际消费；若计划已有更严格的仓位限制，系统取两者较小值，绝不因风险覆盖或重复对齐放大仓位。逆势计划的限仓和有效期也会写入执行契约，供回测与 Web 页面复核。衍生品上下文还会聚合 Binance Futures 最近 36 根 5 分钟 K 线的主动买卖量，计算主动买入占比、CVD 和价格/CVD 背离；这些字段当前属于影子验证因子，只用于要求更强执行确认和回测分组，不能单独反转日线或小时线结论。数据获取失败时明确标记为缺失，原技术分析继续运行。
 

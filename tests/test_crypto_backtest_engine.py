@@ -850,6 +850,45 @@ class CryptoBacktestEngineTestCase(unittest.TestCase):
         assert result["missed_adverse_move_pct"] > 0
         assert "long_target_must_be_above_entry" in result["diagnostics"]["quality_errors"]
 
+    def test_v5_rejects_open_at_no_chase_price_when_slippage_crosses_it(self):
+        from src.utils.battle_plan_report import describe_btc_execution
+
+        start = datetime(2026, 1, 1)
+        for direction, stop, target, comparison, threshold in (
+            ("long", 95, 110, "close_above", 99),
+            ("short", 105, 90, "close_below", 101),
+        ):
+            with self.subTest(direction=direction):
+                contract = self._perpetual_contract(
+                    {"type": comparison, "value": threshold},
+                    {"type": "volume_ratio_gte", "value": 1.0},
+                )
+                contract["entry"]["no_chase_price"] = 100
+                plan = CryptoPlan("intraday", "intraday", direction, 100, stop, target, {}, contract)
+                bars = [
+                    self._perpetual_bar(
+                        start + timedelta(hours=index),
+                        trade_open=100, trade_high=103, trade_low=97, trade_close=100, volume_ratio=1.2,
+                    )
+                    for index in range(2)
+                ]
+                result = CryptoBacktestEngine.evaluate_plan(
+                    plan=plan, forward_bars=bars,
+                    config=CryptoPlanBacktestConfig(engine_version="btc-plan-v5", slippage_bps=2),
+                )
+                self.assertEqual(result["order_status"], "rejected")
+                self.assertEqual(result["order_rejection_reason"], "fill_beyond_no_chase_price")
+                self.assertIsNone(result["simulated_entry_price"])
+                self.assertEqual(result["diagnostics"]["rejected_fill_price"], 100)
+                details = describe_btc_execution({"direction": direction, "execution_contract": contract}, hourly=True)
+                self.assertIn("下一根开盘价", details[1])
+                self.assertIn("100.0000 USDT，取消入场", details[2])
+                result = CryptoBacktestEngine.evaluate_plan(
+                    plan=plan, forward_bars=bars,
+                    config=CryptoPlanBacktestConfig(engine_version="btc-plan-v5", slippage_bps=0),
+                )
+                self.assertEqual(result["order_status"], "filled")
+
     def test_v5_executes_plan_that_passes_quality_gates(self):
         start = datetime(2026, 1, 1)
         plan = CryptoPlan(

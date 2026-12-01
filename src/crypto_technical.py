@@ -121,6 +121,26 @@ def _build_direction_snapshot(
     }
     score = sum(_DIRECTION_WEIGHTS[key] * components[key] for key in _DIRECTION_WEIGHTS)
     bias = "long" if score >= 0.45 else "short" if score <= -0.45 else "neutral"
+    directional_components = [
+        value for value in components.values() if abs(value) >= 0.20
+    ]
+    supporting_components = sum(
+        1
+        for value in directional_components
+        if (score >= 0 and value > 0) or (score < 0 and value < 0)
+    )
+    opposing_components = sum(
+        1
+        for value in directional_components
+        if (score >= 0 and value < 0) or (score < 0 and value > 0)
+    )
+    evidence_quality = (
+        "aligned"
+        if supporting_components >= 3 and opposing_components == 0
+        else "mixed"
+        if opposing_components > 0
+        else "limited"
+    )
     trend = "震荡"
     if abs(return_pct) >= threshold_pct and efficiency >= 0.35:
         trend = "上涨" if return_pct > 0 else "下跌"
@@ -130,6 +150,9 @@ def _build_direction_snapshot(
         "bias": bias,
         "components": components,
         "weights": _DIRECTION_WEIGHTS.copy(),
+        "evidence_quality": evidence_quality,
+        "supporting_components": supporting_components,
+        "opposing_components": opposing_components,
         "price_return_20_pct": round(return_pct, 4),
         "price_slope_pct": round(
             float(np.polyfit(np.arange(len(window)), window.to_numpy(dtype=float), 1)[0])
@@ -683,6 +706,21 @@ def build_crypto_technical_context(
         period=bar_metadata.get("period"),
     )
 
+    intraday_range = None
+    if bar_metadata.get("period") == "hourly" and len(bars) >= 7:
+        range_bars = bars.tail(7)
+        timestamps = pd.to_datetime(range_bars["date"], utc=True)
+        if timestamps.diff().iloc[1:].eq(pd.Timedelta(hours=1)).all():
+            range_prior = range_bars.iloc[:-1]
+            intraday_range = {
+                "low": _safe_float(range_prior["low"].min()),
+                "high": _safe_float(range_prior["high"].max()),
+                "latest_open": _safe_float(latest.get("open")),
+                "latest_low": low,
+                "latest_high": high,
+                "latest_close": close,
+            }
+
     return {
         "framework": "Price Action + Fibonacci + Volume + VWAP + EMA",
         "lookback_bars": int(len(bars)),
@@ -726,6 +764,7 @@ def build_crypto_technical_context(
         },
         "direction": direction_snapshot,
         "event": event_context,
+        "intraday_range": intraday_range,
     }
 
 
