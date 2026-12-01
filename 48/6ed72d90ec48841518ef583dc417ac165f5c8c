@@ -1,0 +1,172 @@
+src/utils/sniper_points.py
+  s_b8ad3e1a82c19c::t_0e10b9a28188fe 57,250
+tests/test_btc_execution_alignment.py
+  s_b8ad3e1a82c19c::t_ec41f9a09a7e24 54-55,80-125
+  s_b8ad3e1a82c19c::t_fba6579270f7a4 45-53,56-79,126-127
+src/analyzer.py
+  s_d94eb7a9808b29::t_21f4c4bcd1fd0e 4738
+  s_d94eb7a9808b29::t_eb45404e441daa 5240,5354
+  s_b8ad3e1a82c19c::t_e2651b4b97de51 2231-2247,2258-2261,2263
+  s_d94eb7a9808b29::t_d079cbbed8a3da 195-202
+  s_b8ad3e1a82c19c::t_a0f3d58c0ff071 2091-2093,2097-2108,5254
+  s_d94eb7a9808b29::t_0eb07e38f5a2a9 203-206,225
+  s_b8ad3e1a82c19c::t_24a8bdd853c306 2094-2096,2275-2326
+  s_d94eb7a9808b29::t_83a08146c55eef 127-160,173-194,207-224,229-232
+  s_b8ad3e1a82c19c::t_7343469cafe360 2200,2226-2230
+  s_d94eb7a9808b29::t_9fbe21a818b252 161-172,226-228
+  s_b8ad3e1a82c19c::t_b24f570c8cbbaf 2007-2015,2161-2178,2190-2199,2201-2225,2248-2257,2262,2264-2274
+  s_b8ad3e1a82c19c::t_b44a2c99e3c256 2179-2189,5255
+  s_d94eb7a9808b29::t_860a4e79380b27 233-234
+src/agent/tools/search_tools.py
+  s_1fc5b754d7d803::t_bf05d3a7436940 13,76,143
+src/services/history_service.py
+  s_1fc5b754d7d803::t_8677795dab9e7f 370,646-647,649-650,652-656
+docs/CHANGELOG.md
+  s_b8ad3e1a82c19c::t_11e88c007dfa79 19
+  s_d94eb7a9808b29::t_1aad2dafa57d40 15
+  s_1fc5b754d7d803::t_68fb026737d2df 13
+  s_d94eb7a9808b29::t_e715c8526830f9 17
+  s_d94eb7a9808b29::t_67c7cf67eeae96 16
+  s_b8ad3e1a82c19c::t_4dadf37206a76c 12
+  s_b8ad3e1a82c19c::t_aefecb29f79717 11
+  s_1fc5b754d7d803::t_8677795dab9e7f 14,18
+tests/test_search_news_freshness.py
+  s_1fc5b754d7d803::t_e337ea241f5f02 8-9,427-453,489,515-520,522-523,525-528
+src/core/pipeline.py
+  s_1fc5b754d7d803::t_c7573edf061ec6 3063,3065,3067-3071,3113,3146
+  s_b8ad3e1a82c19c::t_8c2088b4d8c842 1699
+  s_b8ad3e1a82c19c::t_3a01b0a5bee5f1 3127
+  s_1fc5b754d7d803::t_68fb026737d2df 88,3354-3356,3444,3468-3471,3609-3611,3704-3706
+  s_b8ad3e1a82c19c::t_b4f07f6ae2703a 2580-2581,2597-2600,2605-2606,2625-2627,2649-2653
+  s_b8ad3e1a82c19c::t_fca56253a9d8d8 3064,3066,3072-3074,3104-3112,3114-3126,3128-3145
+  s_1fc5b754d7d803::t_8677795dab9e7f 205,661-663,1375-1377,1583
+  s_b8ad3e1a82c19c::t_0e10b9a28188fe 2596,2648
+src/core/crypto_backtest_engine.py
+  s_b8ad3e1a82c19c::t_0f044d79585abf 407-408,686-687
+  s_b8ad3e1a82c19c::t_4f9117995060ba 721-731
+  s_b8ad3e1a82c19c::t_acfc982e977a34 12,406,689-697,717-718
+  s_b8ad3e1a82c19c::t_1dee480122b2ff 688
+tests/test_analysis_history.py
+  s_1fc5b754d7d803::t_e337ea241f5f02 211-212,221,233-235,238-239,245,252-254
+tests/test_crypto_backtest_engine.py
+  s_b8ad3e1a82c19c::t_3e4c8b78608945 853-891
+src/services/btc_publication_guard.py
+  s_b8ad3e1a82c19c::t_858c7c93c01e9a 6,30-32,78,84,98,100-102,104,113
+  s_b8ad3e1a82c19c::t_6670561c5ee598 69-72
+docs/full-guide.md
+  s_1fc5b754d7d803::t_e337ea241f5f02 165
+  s_1fc5b754d7d803::t_68fb026737d2df 1430
+src/utils/battle_plan_report.py
+  s_b8ad3e1a82c19c::t_6a1ddb2034b85b 13,163,178-192
+  s_b8ad3e1a82c19c::t_37a0b9e5b918a7 125,134,141-142,147-148,162,172
+  s_b8ad3e1a82c19c::t_095c63275a7010 71-72,90,96
+  s_b8ad3e1a82c19c::t_19d08d64454009 12,14,60-70,73-89,91-95,97-111,121,169
+README.md
+  s_1fc5b754d7d803::t_8677795dab9e7f 3,10
+scripts/cryptopanic_news.py
+  s_1fc5b754d7d803::t_a796707f088aa5 2,4-17
+src/services/crypto_backtest_service.py
+  s_b8ad3e1a82c19c::t_5ad80f65a6c170 1030,1036-1039
+  s_b8ad3e1a82c19c::t_79e78dea537dc9 780
+  s_b8ad3e1a82c19c::t_6cc7658bf4da31 781-788
+docs/full-guide_EN.md
+  s_1fc5b754d7d803::t_8677795dab9e7f 162
+  s_1fc5b754d7d803::t_e337ea241f5f02 157
+  s_1fc5b754d7d803::t_398d94f3712f27 161
+src/notification.py
+  s_b8ad3e1a82c19c::t_11c7cd28fd1580 1947
+  s_1fc5b754d7d803::t_398d94f3712f27 1875,1892,1899,1902,1924
+  s_b8ad3e1a82c19c::t_6426e20ba2697c 58,1867,1887,1889,1910,1948,2012-2021,2034-2044,2049-2050,2064,2066
+  s_1fc5b754d7d803::t_ad41526deff106 1868
+  s_b8ad3e1a82c19c::t_6a1ddb2034b85b 59,1882-1884,2048
+  s_b8ad3e1a82c19c::t_9a069bfd379d6a 1949-1950
+  s_b8ad3e1a82c19c::t_4172fcd3cac247 1951-1952,2054
+  s_b8ad3e1a82c19c::t_6bb6f4c9027332 1879-1881,1911-1912,2047,2089-2095
+  s_b8ad3e1a82c19c::t_c5c07792abba01 1874,1953-1954
+  s_1fc5b754d7d803::t_68fb026737d2df 20,1846-1866,1869-1873,1876-1878,1885-1886,1888,1890-1891,1893-1898,1900-1901,1903-1909,1913-1923,1925,2096,2858-2859
+tests/test_pipeline_market_phase_context.py
+  s_b8ad3e1a82c19c::t_73b684a36c5441 247,255,281,289,310,318
+src/crypto_technical.py
+  s_b8ad3e1a82c19c::t_ea5c92751e8ddf 709-723,767
+  s_d94eb7a9808b29::t_f7843a40573e5d 124-143,153-155
+tests/test_stock_quote_news_api.py
+  s_1fc5b754d7d803::t_e337ea241f5f02 11,14,21,38
+tests/test_btc_publication_guard.py
+  s_b8ad3e1a82c19c::t_ed431f4765565a 149-151,178,180-181,189-194
+  s_b8ad3e1a82c19c::t_f048bd5b59607a 179
+  s_b8ad3e1a82c19c::t_a51e4cbc1be0e8 88-128,134-135
+  s_b8ad3e1a82c19c::t_7b3e8d59f82a7e 129-133
+  s_b8ad3e1a82c19c::t_8e3bb2d9533499 148,152-177,182-188,195-199
+main.py
+  s_1fc5b754d7d803::t_68fb026737d2df 55,194,1005-1007,1596-1611,1619
+tests/test_notification.py
+  s_b8ad3e1a82c19c::t_d6f6b6a7afab94 656-658
+  s_1fc5b754d7d803::t_398d94f3712f27 758-783
+src/search_service.py
+  s_1fc5b754d7d803::t_e0a58f7168fd54 17-18,1946-1952,2245-2252,2254-2272,2274,2277,2279-2282,2284-2297,2299-2305,2307-2310,2312-2316,2318-2320,2323-2351,2364-2380,3714-3717,3719-3721
+  s_1fc5b754d7d803::t_e337ea241f5f02 2162,2298,2352-2363
+docs/btc-backtest-system.md
+  s_b8ad3e1a82c19c::t_1b5165296cbcc2 141
+  s_b8ad3e1a82c19c::t_84b84c1679588f 43,135-137
+  s_b8ad3e1a82c19c::t_613357136fcc71 139-140
+  s_b8ad3e1a82c19c::t_d63ca80fb5ee96 142
+  s_b8ad3e1a82c19c::t_feb90be63b2863 138
+src/config.py
+  s_1fc5b754d7d803::t_dd5dc44076fb9d 769-770,1766-1769
+.env.example
+  s_1fc5b754d7d803::t_c7f4c78cc21d4a 67,130-131
+tests/test_main_schedule_mode.py
+  s_495a08f6d28ddc::t_7c7fdb6df3678f 521-561
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.33",
+  "base_commit_sha": "486ed72d90ec48841518ef583dc417ac165f5c8c",
+  "prompts": {},
+  "sessions": {
+    "s_1fc5b754d7d803": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b5a-2158-74e1-b765-be1d2540abaf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,sd,cj_ssh_code,dj_ssh_code"
+      }
+    },
+    "s_495a08f6d28ddc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0c8a5-9f13-7cb0-b253-9a4a01724c07",
+        "model": "unknown"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,sd,cj_ssh_code,dj_ssh_code"
+      }
+    },
+    "s_b8ad3e1a82c19c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f18-9aa9-73c3-b150-d112cddcab2b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,sd,cj_ssh_code,dj_ssh_code"
+      }
+    },
+    "s_d94eb7a9808b29": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a211b6-def5-7d13-81dd-603975b824ea",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "panyaoyao <panyaoyao@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,sd,cj_ssh_code,dj_ssh_code"
+      }
+    }
+  }
+}
